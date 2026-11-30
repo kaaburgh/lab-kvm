@@ -36,6 +36,29 @@ class ReportTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 image.create_image(link, p / "disk.img", N)
 
+    def test_artifacts_digest_mismatch_before_publication(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            disk=p/"disk.img"
+            with disk.open("wb") as stream:
+                stream.truncate(4*1024*1024)
+            dest=p/"results"
+            with self.assertRaisesRegex(image.ImageError,"digest mismatch"):
+                image.read_report(disk,N,artifact_names=["RESULT.TXT"],artifact_dir=dest,
+                                  expected_image_sha256="0"*64)
+            self.assertFalse(dest.exists())
+
+    def test_reconnect_budget_validation(self):
+        with tempfile.TemporaryDirectory() as td:
+            p=Path(td)
+            efi=p/"helper.efi";efi.write_bytes(b"MZhelper")
+            for attempts in (0,9,1801,True,1.5):
+                with self.assertRaises(image.ImageError):
+                    image.create_image(efi,p/"disk.img",N,eject_efi=efi,target_serial="012345abcdef",
+                                       session_id=N,session_step=1,session_count=2,runner_efi=efi,
+                                       reconnect_attempts=attempts)
+            self.assertFalse((p/"disk.img").exists())
+
     def test_eject_pair_requires_explicit_identity(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td)

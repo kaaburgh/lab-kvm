@@ -26,8 +26,9 @@ const uint8_t labkvm_mouse_report_descriptor[] = {
 };
 
 const uint8_t labkvm_fs_configuration_descriptor[] = {
-    // Config: provisional bus-powered development device.
-    9, 2, LABKVM_FS_CONFIG_DESC_SIZE, 0, 3, 1, 0, 0x80, 50,
+    // Config: provisional bus-powered development device, 500 mA after configuration.
+    // Actual pre-configured, active and suspend current must be measured on the board.
+    9, 2, LABKVM_FS_CONFIG_DESC_SIZE, 0, 3, 1, 0, 0x80, 250,
     // Interface 0: Boot Keyboard.
     9, 4, 0, 0, 1, 3, 1, 1, 4,
     9, 0x21, 0x11, 0x01, 0, 1, 0x22, LABKVM_HID_REPORT_DESC_SIZE, 0,

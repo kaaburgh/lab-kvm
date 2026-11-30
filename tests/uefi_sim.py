@@ -3,6 +3,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import re
 
 from lab_kvm import image
 
@@ -16,10 +17,10 @@ def main():
         raise RuntimeError("Expected Ubuntu OVMF 4M firmware")
     with tempfile.TemporaryDirectory(prefix="labkvm-ovmf-") as td:
         d = Path(td)
-        for i in range(2):
+        for i,size in enumerate(image.IMAGE_SIZES_MIB):
             nonce = f"{i+1:032x}"
             disk = d / "disk.img"
-            image.create_image(ROOT / "uefi/build/probe-sim.efi", disk, nonce)
+            image.create_image(ROOT / "uefi/build/probe-sim.efi", disk, nonce,size_mib=size)
             # Only the disposable CI image has a fallback boot path.
             image._tool(["mmd", "-i", "disk.img", "::/EFI", "::/EFI/BOOT"], d)
             shutil.copyfile(ROOT / "uefi/build/probe-sim.efi", d / "BOOTX64.EFI")
@@ -33,7 +34,11 @@ def main():
                             "-device", "qemu-xhci", "-drive", "if=none,id=stick,format=raw,file=disk.img,cache=writeback",
                             "-device", "usb-storage,drive=stick,removable=on,bootindex=1"],
                            cwd=d, check=True, timeout=90)
-            print(image.read_report(disk, nonce), flush=True)
+            extracted=d/f"artifacts-{i}"
+            report=image.read_report(disk,nonce,artifact_names=["RESULT.TXT"],artifact_dir=extracted)
+            data=(extracted/"RESULT.TXT").read_text("ascii")
+            assert re.fullmatch(r"LABKVM-RESULT/1\nnonce="+nonce+r"\nuefi_revision=[0-9a-f]{8}\nfirmware_revision=[0-9a-f]{8}\nblock_size=00000200\nlast_block="+f"{size*1024*1024//512-1:016x}"+r"\n",data), data
+            print({"size_mib":size,**report,"actual_result":data},flush=True)
             disk.unlink()
             (d / "vars.fd").unlink()
 

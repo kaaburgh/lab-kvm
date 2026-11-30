@@ -80,19 +80,19 @@ def qemu(d: Path, code: Path) -> tuple[int, list[dict], str]:
 def main():
     code = Path("/usr/share/OVMF/OVMF_CODE_4M.fd")
     vars_template = Path("/usr/share/OVMF/OVMF_VARS_4M.fd")
-    for valid in (True, False):
+    for size,valid in ((4,True),(8,True),(16,True),(32,True),(64,True),(64,False)):
         with tempfile.TemporaryDirectory(prefix="labkvm-eject-sim-") as td:
             d = Path(td)
-            nonce = f"{int(valid)+1:032x}"
+            nonce = f"{size*2+int(valid):032x}"
             image.create_image(ROOT / "uefi/build/probe-eject-sim.efi", d / "disk.img", nonce,
                                eject_efi=ROOT / "uefi/build/eject-sim.efi",
-                               target_serial=SERIAL if valid else "ffffffffffff")
+                               target_serial=SERIAL if valid else "ffffffffffff",size_mib=size)
             image._tool(["mmd", "-i", "disk.img", "::/EFI", "::/EFI/BOOT"], d)
             shutil.copyfile(ROOT / "uefi/build/probe-eject-sim.efi", d / "BOOTX64.EFI")
             image._tool(["mcopy", "-i", "disk.img", "BOOTX64.EFI", "::/EFI/BOOT/BOOTX64.EFI"], d)
             shutil.copyfile(vars_template, d / "vars.fd")
             rc, events, log = qemu(d, code)
-            print({"valid_identity": valid, "exit": rc, "events": events, "qemu_log": log[-3000:]}, flush=True)
+            print({"size_mib":size,"valid_identity": valid, "exit": rc, "events": events, "qemu_log": log[-3000:]}, flush=True)
             assert rc == (33 if valid else 35), "native helper did not report expected result"
             ejected = any(e.get("event") == "DEVICE_TRAY_MOVED" and
                           e.get("data", {}).get("device") == "stick" and

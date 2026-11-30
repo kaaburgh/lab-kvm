@@ -25,6 +25,7 @@ int main(void)
 {
     const uint8_t *c=labkvm_fs_configuration_descriptor;
     assert(c[0]==9 && c[1]==2 && (c[2]|c[3]<<8)==LABKVM_FS_CONFIG_DESC_SIZE && c[4]==3);
+    assert(c[7]==0x80 && c[8]==250); // declared 500 mA, not a current measurement
     unsigned itf=0, endpoints=0; uint32_t used=0;
     for(size_t i=9;i<LABKVM_FS_CONFIG_DESC_SIZE;){
         unsigned len=c[i], type=c[i+1]; assert(len>=2 && i+len<=LABKVM_FS_CONFIG_DESC_SIZE);

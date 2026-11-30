@@ -1,6 +1,6 @@
 # LabKVM live roadmap
 
-Priority revision 2026-11-30: structured EFI reports and storage/HID are the critical path. Video capture is optional and lower priority; it is not a gate for report-driven M4. Evidence labels: SOURCE, MOCK, BUILD, SIM, PHYSICAL. No physical validation yet.
+Priority revision 2026-11-30: structured EFI reports and storage/HID are the critical path. Video capture is optional and lower priority; it is not a gate for report-driven M4. Evidence labels: SOURCE, MOCK, BUILD, SIM, PHYSICAL. No physical validation yet. Software validation below is scoped to the integrated development branch; open PRs are not claimed merged. Historical CI failures are retained but superseded by later successful exact-scope runs.
 
 ### LK-M0 — Architecture and source audit
 - **Status:** Completed (contract scope)
@@ -28,9 +28,30 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Evidence:** BUILD: [CI 46442030696](https://github.com/kaaburgh/lab-kvm/actions/runs/46442030696) passed descriptor test and ESP32-S3 build; dependency lock recovered from build log; see [firmware development](docs/firmware-development.md). BUILD/MOCK: [CI 46458092080](https://github.com/kaaburgh/lab-kvm/actions/runs/46458092080) passed descriptor, ownership and key engine tests and ESP32-S3 build. Key engine integrated with neutral-only polling. See [key engine](docs/key-engine.md). BUILD/MOCK: [CI 46461135912](https://github.com/kaaburgh/lab-kvm/actions/runs/46461135912) passed firmware build and real local TLS/NVS integration; provisioned hardware pending. See [network control](docs/network-control.md).
 - **Acceptance:** pinned ESP-IDF/TinyUSB build, separate Boot keyboard descriptor, neutral report safety, authenticated network API, simulated protocol tests; target validation separate.
 
+### LK-M2B0 — Offline backup verification and physical preflight
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M2A
+- **Evidence:** [CI 46478937853](https://github.com/kaaburgh/lab-kvm/actions/runs/46478937853) — BUILD/MOCK: offline backup verification tests passed in UEFI workflow; physical source and recovery not verified. Historical source/evidence: SOURCE: offline two-read verification tool; explicit board/power gate and safe operator handoff. No device accessed.
+- **Acceptance:** two independent private full flash snapshots, identical size and SHA-256, reject alias/blank/changed input; tool tests. Physical source identity, security flags and restore still operator evidence.
+
+### LK-M2B1 — Verified managed firmware artifact
+- **Status:** Completed (contract scope)
+- **Priority:** Critical
+- **Depends on:** LK-M2B0, LK-M3B10
+- **Evidence:** BUILD: [CI 46491304408](https://github.com/kaaburgh/lab-kvm/actions/runs/46491304408) successfully packaged and verified actual managed build after path fix. SOURCE: separate managed CI artifact with exact partition table, SDK config and file digest verification. See [managed artifact](docs/managed-artifact.md).
+- **Acceptance:** actual managed artifact generated and offline verified in CI; reject default config, changed file and unexpected partitions; no physical flash authorization.
+
+### LK-M2B2 — Final offline physical-session candidate
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M2B0, LK-M2B1, LK-M4F
+- **Evidence:** SOURCE: exact first-session procedure, offline initial flash-input map and real IDF/NVS integration test, USB descriptor provisional 500 mA and HID input gating correction. TI charger and vendor sources reviewed. Managed Plus disables console and reserves nRF24 CS44/CE43 inactive; actual installed expansion and ROM behavior remain unverified. Physical power, revision, full backup and actual restore remain unverified.
+- **Acceptance:** candidate CI builds/artifacts and offline plan tests; operator follows read-only first gate. No experimental flash until explicit recovery and electrical approval. See [first physical session](docs/first-physical-session.md).
+
 ### LK-M2B — Board and backup + HID hardware
 - **Status:** Blocked on target evidence
-- **Depends on:** LK-M2A
+- **Depends on:** LK-M2A, LK-M2B0, LK-M2B1, LK-M2B2
 - **Acceptance:** verified flash backup, revision/power path, BIOS F2/DEL, Shell typing, no stuck keys; both targets.
 
 ### LK-M3A — Image lifecycle and media probe
@@ -91,67 +112,130 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Acceptance:** dirty through sync and pending eject, clean only after explicit eject and close/completion, no writes on reset/quarantine, host tests and firmware build.
 
 ### LK-M3B7 — Generation-specific input/output image staging
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3B4, LK-M3B5
-- **Evidence:** SOURCE/HOST: exclusive creation, streaming dual copies, sync and actual SHA-256 re-read; local C test passed for the exact latest blob versions in PR #18 (hashes recorded in evidence). GitHub Actions failed before job steps/logs; full firmware build pending. See [image staging](docs/image-staging.md).
+- **Evidence:** [CI 46465555142](https://github.com/kaaburgh/lab-kvm/actions/runs/46465555142) — BUILD: staging firmware build and real-file tests passed after CI retry. Historical source/evidence: SOURCE/HOST: exclusive creation, streaming dual copies, sync and actual SHA-256 re-read; local C test passed for the exact latest blob versions in PR #18 (hashes recorded in evidence). GitHub Actions failed before job steps/logs; full firmware build pending. See [image staging](docs/image-staging.md).
 - **Acceptance:** no overwrite, exact length/hash, independent input and output, failed generation cannot publish; host tests and firmware compilation.
 
 ### LK-M3B8 — Managed storage owner and SD mounting
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3B3, LK-M3B5, LK-M3B6, LK-M3B7
-- **Evidence:** SOURCE: managed board path, generation reservation, owner-task export mailbox, returned-only download, one-shot staging. See [storage owner](docs/storage-owner.md).
+- **Evidence:** [CI 46466491687](https://github.com/kaaburgh/lab-kvm/actions/runs/46466491687) — BUILD: managed SD firmware build passed after CI retry. Historical source/evidence: SOURCE: managed board path, generation reservation, owner-task export mailbox, returned-only download, one-shot staging. See [storage owner](docs/storage-owner.md).
 - **Acceptance:** default disabled, exclusive local/USB state, explicit export after neutral, no replay, clean-return-only download; CI and physical tests separate.
 
 ### LK-M3B9 — Authenticated image transfer and host CLI
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3B8
-- **Evidence:** SOURCE/MOCK: authenticated generation-scoped streaming upload/export/download; all 3 local host transfer tests passed with exact GitHub blobs. Full firmware CI pending. See [storage HTTP](docs/storage-http.md) and [validation record](docs/storage-validation-2026-11-30.md).
+- **Evidence:** [CI 46467587512](https://github.com/kaaburgh/lab-kvm/actions/runs/46467587512) — BUILD: exact-head firmware and full host matrix 46467587540 passed. Historical source/evidence: SOURCE/MOCK: authenticated generation-scoped streaming upload/export/download; all 3 local host transfer tests passed with exact GitHub blobs. Full firmware CI pending. See [storage HTTP](docs/storage-http.md) and [validation record](docs/storage-validation-2026-11-30.md).
 - **Acceptance:** complete exact-size verified stage, explicit export, returned-only atomic download, no mutation replay; firmware build and host tests, physical evidence separate.
 
 ### LK-M3B10 — Managed storage service integration
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3B8, LK-M3B9
-- **Evidence:** HOST/MOCK: 3/3 local integration scenarios passed, real 64 MiB files with production service/staging/MSC/journal code and injected NVS/USB boundaries. HID gating strengthened. See [integration evidence](docs/storage-integration.md).
+- **Evidence:** [CI 46470431720](https://github.com/kaaburgh/lab-kvm/actions/runs/46470431720) — BUILD/MOCK: production C storage integration and firmware passed; identical host tree passed full matrix on #18/#20. Historical source/evidence: HOST/MOCK: 3/3 local integration scenarios passed, real 64 MiB files with production service/staging/MSC/journal code and injected NVS/USB boundaries. HID gating strengthened. See [integration evidence](docs/storage-integration.md).
 - **Acceptance:** real-file complete two-generation path, failed/dirty/reset cases, no download during export, CI and ESP32-S3 build.
 
 ### LK-M3B — Composite USB / MSC implementation
-- **Status:** Blocked (LK-M3B10)
+- **Status:** Completed (contract scope)
 - **Depends on:** LK-M2A, LK-M3A, LK-M3B0, LK-M3B1, LK-M3B2, LK-M3B3, LK-M3B4, LK-M3B5, LK-M3B6, LK-M3B7, LK-M3B8, LK-M3B9, LK-M3B10
 - **Acceptance:** build and tests; removable LUN, no-medium state, generation tracking, bounded I/O; no auto-format.
 
 ### LK-M3C0 — Narrow UEFI-side eject feasibility
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3A, LK-M3B6
-- **Evidence:** SOURCE: EDK2 UsbMassFlushBlocks is a no-op; single-LUN driver stop and exclusive USB IO path inspected. BUILD/HOST: native x64 PE/COFF helper built locally; mock UEFI/BOT fault tests passed. See [UEFI eject](docs/uefi-eject.md).
+- **Evidence:** [CI 46471964757](https://github.com/kaaburgh/lab-kvm/actions/runs/46471964757) — BUILD/MOCK: native EFI build and UEFI protocol fault tests passed. Historical source/evidence: SOURCE: EDK2 UsbMassFlushBlocks is a no-op; single-LUN driver stop and exclusive USB IO path inspected. BUILD/HOST: native x64 PE/COFF helper built locally; mock UEFI/BOT fault tests passed. See [UEFI eject](docs/uefi-eject.md).
 - **Acceptance:** native helper build, exact loaded-volume identity, no global disconnect, exclusive USB IO after upper protocols gone, explicit sync/eject and CSW verification; OVMF/physical teardown and reconnect still to be tested.
 
 ### LK-M3C1 — Eject helper payload integration
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3C0, LK-M3A
-- **Evidence:** SOURCE: optional EJECT.EFI and explicit target marker in offline FAT image, round-trip test and no autoexecution. See [UEFI eject](docs/uefi-eject.md).
+- **Evidence:** [CI 46472629779](https://github.com/kaaburgh/lab-kvm/actions/runs/46472629779) — BUILD: FAT/eject payload tests passed; full host matrix 46472629776 passed. Historical source/evidence: SOURCE: optional EJECT.EFI and explicit target marker in offline FAT image, round-trip test and no autoexecution. See [UEFI eject](docs/uefi-eject.md).
 - **Acceptance:** reject unpaired or invalid identity, round-trip four files using real FAT, no startup.nsh or fallback boot image; physical execution separate.
 
 ### LK-M3C2 — OVMF eject feasibility experiment
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3C0, LK-M3C1
-- **Evidence:** SOURCE: QEMU removable SCSI disk and descriptor identity inspected; simulator-only probe loads real native helper after report, QMP and negative identity experiment in CI. See [UEFI eject](docs/uefi-eject.md).
+- **Evidence:** [CI 46473210453](https://github.com/kaaburgh/lab-kvm/actions/runs/46473210453) — SIM: actual OVMF eject and negative serial case passed. Historical source/evidence: SOURCE: QEMU removable SCSI disk and descriptor identity inspected; simulator-only probe loads real native helper after report, QMP and negative identity experiment in CI. See [UEFI eject](docs/uefi-eject.md).
 - **Acceptance:** actual OVMF driver teardown and successful BOT sync/eject; exact QMP tray event, actual nonce report, wrong identity has no eject; no physical claims.
+
+### LK-M3C3 — Bounded variable image sizes
+- **Status:** Implemented, validation incomplete
+- **Priority:** High
+- **Depends on:** LK-M3B10, LK-M3C2
+- **Evidence:** [CI 46474282186](https://github.com/kaaburgh/lab-kvm/actions/runs/46474282186) — SIM: all five sizes boot/report/eject; firmware 46474282222 passed. Linux host tests passed; macOS matrix queued. Historical source/evidence: SOURCE: exact allowed sizes across offline FAT, transfer, storage service and EFI identity; CI covers every size in OVMF and smaller real-file lifecycle. See [image sizes](docs/image-sizes.md).
+- **Acceptance:** reject unsupported lengths, no partial download, actual capacity and same-size returned image; physical performance separate.
+
+### LK-M3C4 — OVMF same-session targeted reconnect
+- **Status:** Completed (contract scope)
+- **Priority:** Critical
+- **Depends on:** LK-M3C2, LK-M3C3
+- **Evidence:** [CI 46474890056](https://github.com/kaaburgh/lab-kvm/actions/runs/46474890056) — SIM: two different images, one boot, no device removal or reset; actual reports verified. Historical source/evidence: SOURCE: resident simulator-only EFI app, original USB handle reconnect, QMP medium replacement only after guest eject; two different image sizes and nonces. CI pending.
+- **Acceptance:** two verified reports, eject/insert/eject event order, no reset or USB-device removal. Simulator only; no HID or physical compatibility claim.
+
+### LK-M3C5 — Explicit resident EFI runner
+- **Status:** Completed (contract scope)
+- **Priority:** Critical
+- **Depends on:** LK-M3C4
+- **Evidence:** [CI 46476036184](https://github.com/kaaburgh/lab-kvm/actions/runs/46476036184) — SIM: 20/20 generations plus negative wrong-step case, actual reports and QMP events. Historical source/evidence: SOURCE: explicit first-image RUN.EFI, bounded 1–20 step session manifest, same interface/serial, exact sequential step and unique nonce, no replay; production logic tested with QEMU identity build. See [resident runner](docs/resident-runner.md).
+- **Acceptance:** 20 generations in one OVMF boot and negative wrong-step case; no USB removal or reset; actual board and host orchestration separate.
 
 ### LK-M3C — Same-session media change experiment
 - **Status:** Blocked on target evidence
-- **Depends on:** LK-M2B, LK-M3B, LK-M3C0, LK-M3C1, LK-M3C2
-- **Acceptance:** compare media-only, targeted driver reconnect and full USB reconnect; 20 successive different nonce runs with no reboot; record host write/flush and HID availability. See hardware validation.
+- **Depends on:** LK-M2B, LK-M3B, LK-M3C0, LK-M3C1, LK-M3C2, LK-M3C3, LK-M3C4, LK-M3C5
+- **Acceptance:** first verify exact physical MSC teardown and targeted reconnect with disposable media; 20 successive different nonce runs with no reboot on each target; record write/flush, reset behavior and HID availability. Full USB reconnect only as separate read-only diagnostic, not writable fallback. See hardware validation.
+
+### LK-M4A — Host-side explicit resident session orchestration
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M3C5
+- **Evidence:** [CI 46476834511](https://github.com/kaaburgh/lab-kvm/actions/runs/46476834511) — BUILD/MOCK: host session tests passed in UEFI workflow; macOS matrix queued. Historical source/evidence: SOURCE/MOCK: local exclusive session state, durable inflight-before-upload, controller identity and generation checks, verified return before advancing; no HID injection, no automatic recovery. See [host session](docs/host-session.md).
+- **Acceptance:** two-step transport mock, ambiguous upload and report failure cannot replay, boot/generation mismatch and local concurrency refused; physical end-to-end remains LK-M4.
+
+### LK-M4B — Verified EFI result artifacts
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M4A
+- **Evidence:** [CI 46478489314](https://github.com/kaaburgh/lab-kvm/actions/runs/46478489314) — SIM: actual result text extracted and capacity verified; digest mismatch and missing requested file tests; macOS matrix queued. Historical source/evidence: SOURCE: exact explicit bounded 8.3 result files extracted from the same verified FAT snapshot; actual probe writes UEFI revision/firmware revision/block geometry before completion report; real OVMF extraction test. See [result artifacts](docs/result-artifacts.md).
+- **Acceptance:** actual nonempty result file matching nonce and virtual capacity; no wildcard/path/overwrite, missing result prevents step advance; physical end-to-end remains separate.
+
+### LK-M4C — Split submission, collection and endpoint binding
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M4A, LK-M4B
+- **Evidence:** [CI 46479017340](https://github.com/kaaburgh/lab-kvm/actions/runs/46479017340) — BUILD/MOCK: 39 tests passed; Linux host and firmware passed; macOS queued. Historical source/evidence: SOURCE: explicit approved boot/serial, endpoint and CA binding, pinned eject helper, durable submitted/collecting phases, split submit/collect with no remote mutation replay; existing result extraction retained. See [host session](docs/host-session.md).
+- **Acceptance:** pending read-only collect can be repeated; lost export response cannot be collected or retried; exact returned generation and artifacts before advance; host tests and physical gate.
+
+### LK-M4D — Host-to-OVMF feedback integration
+- **Status:** Completed (contract scope)
+- **Priority:** Critical
+- **Depends on:** LK-M4C, LK-M3C5
+- **Evidence:** [CI 46479487816](https://github.com/kaaburgh/lab-kvm/actions/runs/46479487816) — SIM: real host/TLS/QMP/OVMF feedback experiment passed; second EFI compiled after first result. Historical source/evidence: SOURCE: real host session and TLS streaming against a disposable QMP controller bridge, real OVMF result drives next compile/size. See [host feedback experiment](docs/host-ovmf-sim.md).
+- **Acceptance:** two dynamically submitted images with different binaries and sizes, actual nonce/results, no reset or USB-device removal, exact mutation counts; CI and physical validation separate.
+
+### LK-M4E — Explicit resident wait budget
+- **Status:** Implemented, validation incomplete
+- **Priority:** High
+- **Depends on:** LK-M4C, LK-M4D
+- **Evidence:** [CI 46480085784](https://github.com/kaaburgh/lab-kvm/actions/runs/46480085784) — SIM/BUILD: 40 tests, v2 budget mismatch rejection and actual feedback path passed; firmware passed. Historical source/evidence: SOURCE: bounded 10–1800 reconnect attempts, fixed first-generation budget and matching subsequent marker; v1 compatibility, v2 negative mismatch experiment; host default 600. See [resident runner](docs/resident-runner.md).
+- **Acceptance:** reject out-of-range or changed budget before execution, retain actual host/OVMF feedback path, no wall-clock guarantee or hidden retry.
+
+### LK-M4F — Native cross-platform EFI payload build
+- **Status:** Implemented, validation incomplete
+- **Priority:** High
+- **Depends on:** LK-M4B, LK-M4D
+- **Evidence:** [CI 46480624797](https://github.com/kaaburgh/lab-kvm/actions/runs/46480624797) — BUILD/SIM: initial native x64 PE/COFF build and dynamic native second payload passed; final protocol regression suite pending, Mac build unverified. Historical source/evidence: SOURCE: narrow freestanding payload SDK, LLVM PE/COFF build script, nonce/result writer, actual native second payload in OVMF feedback test. See [native payload](docs/native-payload.md).
+- **Acceptance:** x64 EFI native build with no imports and relocation, real OVMF result and correct handoff, bounded result files; macOS build and actual hardware separate.
 
 ### LK-M4 — End-to-end UEFI orchestration
 - **Status:** Blocked (LK-M3C)
-- **Depends on:** LK-M3C
+- **Depends on:** LK-M3C, LK-M4A, LK-M4B, LK-M4C, LK-M4D, LK-M4E, LK-M4F
 - **Priority:** Critical
 - **Scope:** structured report-driven cycle; video is optional diagnostics, not an acceptance gate.
 - **Acceptance:** agent invokes explicit EFI and obtains verified report; unique run ID, no blind replay; 20 consecutive iterations, failure recovery tests.

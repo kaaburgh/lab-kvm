@@ -11,9 +11,11 @@ menu "LabKVM development board"
     config LABKVM_TEMBED_PLUS_MANAGED_SD
         bool "Enable experimental managed SPI SD image lifecycle"
         default n
-        depends on !LABKVM_TEMBED_PLUS_SD
+        depends on !LABKVM_TEMBED_PLUS_SD && ESP_CONSOLE_NONE
         help
             Requires verified board and power/recovery checks, sacrificial
             card with LABKVM directory and a separately initialized media_nvs.
             No automatic boot image export. Default firmware remains disabled.
+            Reserves GPIO44 (nRF24 CS high) and GPIO43 (CE low); no external
+            UART or other expansion hardware may be attached.
 endmenu

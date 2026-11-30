@@ -32,20 +32,23 @@ static const uint8_t digest[32]={
   0xa3,0x12,0xdd,0x92,0x82,0x13,0x32,0x38,0x5e,0x5a,0xf7,0xc0,0x1c,0x42,0x13,0x51
 };
 static uint8_t zeros[65536];
+
 static void expect(storage_phase p){assert(storage_get_status().phase==p);}
-static void stage(uint32_t g)
+static void stage_size(uint32_t g,uint32_t size,const uint8_t hash[32])
 {
     unsigned before=disarms;
-    assert(storage_upload_begin(g,digest));
+    assert(storage_upload_begin(g,size,hash));
+    assert(storage_get_status().size==size);
     expect(STORAGE_UPLOADING);assert(!storage_control_allowed());
     assert(disarms>before);
     assert(!storage_download_begin(g));
     assert(!storage_request_export(g,0));
-    for(unsigned i=0;i<LABKVM_IMAGE_BYTES/sizeof zeros;i++)
+    for(unsigned i=0;i<size/sizeof zeros;i++)
         assert(storage_upload_append(zeros,sizeof zeros));
     assert(storage_upload_finish());expect(STORAGE_STAGED);
-    assert(!storage_upload_begin(g+1,digest));
+    assert(!storage_upload_begin(g+1,LABKVM_IMAGE_BYTES,digest));
 }
+static void stage(uint32_t g){stage_size(g,LABKVM_IMAGE_BYTES,digest);}
 static void export(uint32_t g)
 {
     unsigned before=disarms;
@@ -59,7 +62,7 @@ static void export(uint32_t g)
     assert(persisted==((uint64_t)g<<1|1));
     assert(storage_control_allowed());
     assert(!storage_download_begin(g));
-    assert(!storage_upload_begin(g+1,digest));
+    assert(!storage_upload_begin(g+1,LABKVM_IMAGE_BYTES,digest));
     assert(!tud_msc_test_unit_ready_cb(0)&&sense==6&&asc==0x28);
     assert(tud_msc_test_unit_ready_cb(0));
 }
@@ -87,7 +90,7 @@ static void successful(const char *dir,uint32_t g,uint8_t value)
     unsigned before=disarms;
     FILE *f=storage_download_begin(g);assert(f);expect(STORAGE_DOWNLOADING);
     assert(disarms>before&&!storage_control_allowed());
-    assert(!storage_upload_begin(g+1,digest));
+    assert(!storage_upload_begin(g+1,LABKVM_IMAGE_BYTES,digest));
     assert(fseek(f,7*512,SEEK_SET)==0&&fread(v,1,sizeof v,f)==sizeof v&&!memcmp(v,b,sizeof v));
     storage_download_end(f);expect(STORAGE_RETURNED);
     char i[LABKVM_STAGE_PATH_BYTES],o[LABKVM_STAGE_PATH_BYTES];uint8_t hash[32];
@@ -105,7 +108,7 @@ int main(int argc,char **argv)
     assert(media_journal_open(&j)==ESP_OK);
     if(dirty_boot){
         assert(!storage_init(dir,&j));expect(STORAGE_QUARANTINED);
-        assert(!storage_control_allowed()&&!storage_upload_begin(2,digest));
+        assert(!storage_control_allowed()&&!storage_upload_begin(2,LABKVM_IMAGE_BYTES,digest));
         assert(persisted==3&&rmdir(dir)==0);puts("dirty boot: PASS");return 0;
     }
     assert(storage_init(dir,&j));expect(STORAGE_IDLE);
@@ -118,17 +121,31 @@ int main(int argc,char **argv)
         assert(!storage_download_begin(1));clean_files(dir,1);
         assert(rmdir(dir)==0);puts("clean commit failure: PASS");return 0;
     }
+    assert(!storage_upload_begin(1,512,digest));expect(STORAGE_IDLE);
     successful(dir,1,0x41);successful(dir,2,0x42);
-    assert(!storage_upload_begin(2,digest));
-    assert(storage_upload_begin(3,digest));
+    assert(!storage_upload_begin(2,LABKVM_IMAGE_BYTES,digest));
+    assert(storage_upload_begin(3,LABKVM_IMAGE_BYTES,digest));
     assert(storage_upload_append(zeros,sizeof zeros));storage_upload_abort();expect(STORAGE_FAILED);
-    assert(!storage_upload_begin(3,digest));clean_files(dir,3);
+    assert(!storage_upload_begin(3,LABKVM_IMAGE_BYTES,digest));clean_files(dir,3);
     stage(4);assert(storage_request_export(4,100));
     storage_poll(true,false,10100);expect(STORAGE_FAILED);assert(persisted==4);
     assert(!storage_request_export(4,10101));clean_files(dir,4);
-    stage(5);export(5);
+    /* A real smaller file using independent hash of the exact zero payload. */
+    char hashpath[256];snprintf(hashpath,sizeof hashpath,"%s/hash.bin",dir);
+    FILE *hf=fopen(hashpath,"wb");assert(hf);
+    const uint32_t small=4U*1024U*1024U;
+    for(unsigned i=0;i<small/sizeof zeros;i++)assert(fwrite(zeros,1,sizeof zeros,hf)==sizeof zeros);
+    assert(fclose(hf)==0);uint8_t hash[32];assert(media_sha256_file(hashpath,small,hash));assert(unlink(hashpath)==0);
+    stage_size(5,small,hash);export(5);
+    uint32_t blocks;uint16_t blocksize;tud_msc_capacity_cb(0,&blocks,&blocksize);
+    assert(blocks==small/512&&blocksize==512);
+    uint8_t eject[16]={0x1b,[4]=2};assert(tud_msc_start_stop_cb(0,0,false,true));
+    tud_msc_scsi_complete_cb(0,eject);storage_poll(true,true,106);expect(STORAGE_RETURNED);
+    FILE *sf=storage_download_begin(5);assert(sf&&fseek(sf,0,SEEK_END)==0&&ftell(sf)==small);
+    storage_download_end(sf);clean_files(dir,5);
+    stage(6);export(6);
     msc_media_note_bus_reset();storage_poll(false,false,104);expect(STORAGE_QUARANTINED);
-    assert(!storage_control_allowed()&&persisted==11&&!storage_download_begin(5));
-    assert(!storage_upload_begin(6,digest));clean_files(dir,5);
+    assert(!storage_control_allowed()&&persisted==13&&!storage_download_begin(6));
+    assert(!storage_upload_begin(7,LABKVM_IMAGE_BYTES,digest));clean_files(dir,6);
     assert(rmdir(dir)==0);puts("two generations, abort, timeout, reset: PASS");return 0;
 }
