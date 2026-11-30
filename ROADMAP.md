@@ -62,9 +62,16 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Evidence:** SOURCE: actual TinyUSB callbacks connected to file backend; host callback tests with two real temporary files. See [MSC read-only](docs/msc-readonly.md).
 - **Acceptance:** no-medium, capacity, bounded reads, write rejection, eject prevention, generation change, disconnect; host tests and firmware build.
 
+### LK-M3B3 — T-Embed Plus SPI SD read-only boot attachment
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M3B2
+- **Evidence:** SOURCE: vendor pin map, opt-in board adapter, default and board build planned in CI. See [board SD](docs/board-sd.md).
+- **Acceptance:** compile default and opt-in variants, no implicit format or raw card exposure; hardware verification after board/power/recovery gate.
+
 ### LK-M3B — Composite USB / MSC implementation
 - **Status:** Blocked (LK-M3B2)
-- **Depends on:** LK-M2A, LK-M3A, LK-M3B0, LK-M3B1, LK-M3B2
+- **Depends on:** LK-M2A, LK-M3A, LK-M3B0, LK-M3B1, LK-M3B2, LK-M3B3
 - **Acceptance:** build and tests; removable LUN, no-medium state, generation tracking, bounded I/O; no auto-format.
 
 ### LK-M3C — Same-session media change experiment

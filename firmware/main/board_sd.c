@@ -1,0 +1,83 @@
+#include "board_sd.h"
+#include "msc_media.h"
+#include "driver/gpio.h"
+#include "driver/spi_common.h"
+#include "driver/sdspi_host.h"
+#include "esp_vfs_fat.h"
+#include "esp_log.h"
+#include <stdio.h>
+#include <sys/stat.h>
+
+static const char *TAG = "board_sd";
+#define MOUNT_PATH "/labkvm_sd"
+#define IMAGE_PATH MOUNT_PATH "/LABKVM/IN.IMG"
+enum { PIN_MOSI=9, PIN_MISO=10, PIN_SCK=11,
+       PIN_SD_CS=13, PIN_LCD_CS=41, PIN_CC1101_CS=12 };
+
+static sdmmc_card_t *card;
+static bool bus_initialized;
+
+static esp_err_t select_high(gpio_num_t pin)
+{
+    /* Set output latch first, before enabling output, to avoid a low pulse. */
+    esp_err_t e = gpio_set_level(pin, 1);
+    if (e != ESP_OK) return e;
+    gpio_config_t c = {.pin_bit_mask = 1ULL << pin, .mode = GPIO_MODE_OUTPUT,
+                       .pull_up_en = GPIO_PULLUP_ENABLE,
+                       .pull_down_en = GPIO_PULLDOWN_DISABLE,
+                       .intr_type = GPIO_INTR_DISABLE};
+    return gpio_config(&c);
+}
+
+esp_err_t board_sd_attach_boot_image(void)
+{
+    if (bus_initialized || card) return ESP_ERR_INVALID_STATE;
+    /* Board reference explicitly calls for inactive CS high. External
+     * nRF24 must be absent: GPIO44 is shared with UART and isn't driven. */
+    esp_err_t e = select_high(PIN_LCD_CS);
+    if (e == ESP_OK) e = select_high(PIN_CC1101_CS);
+    if (e == ESP_OK) e = select_high(PIN_SD_CS);
+    if (e != ESP_OK) return e;
+    sdmmc_host_t host = SDSPI_HOST_DEFAULT();
+    host.max_freq_khz = 10000; // conservative development setting
+    spi_bus_config_t bus = {.mosi_io_num = PIN_MOSI, .miso_io_num = PIN_MISO,
+        .sclk_io_num = PIN_SCK, .quadwp_io_num = -1, .quadhd_io_num = -1,
+        .max_transfer_sz = 4096};
+    e = spi_bus_initialize(host.slot, &bus, SPI_DMA_CH_AUTO);
+    if (e != ESP_OK) return e;
+    bus_initialized = true;
+    sdspi_device_config_t dev = SDSPI_DEVICE_CONFIG_DEFAULT();
+    dev.host_id = host.slot;
+    dev.gpio_cs = PIN_SD_CS;
+    esp_vfs_fat_mount_config_t mount = {.format_if_mount_failed = false,
+                                      .max_files = 2,
+                                      .allocation_unit_size = 0};
+    e = esp_vfs_fat_sdspi_mount(MOUNT_PATH, &host, &dev, &mount, &card);
+    if (e != ESP_OK) goto free_bus;
+
+    struct stat st;
+    if (stat(IMAGE_PATH, &st) || !S_ISREG(st.st_mode) || st.st_size != 64L*1024*1024) {
+        e = ESP_ERR_INVALID_SIZE;
+        goto unmount;
+    }
+    FILE *f = fopen(IMAGE_PATH, "rb");
+    if (!f) { e = ESP_FAIL; goto unmount; }
+    if (!msc_media_attach_ro(f, 1)) {
+        fclose(f);
+        e = ESP_FAIL;
+        goto unmount;
+    }
+    ESP_LOGI(TAG, "64 MiB image attached read-only; generation 1");
+    return ESP_OK;
+unmount:
+    /* Never try to reuse a card/bus if cleanup itself failed. */
+    if (esp_vfs_fat_sdcard_unmount(MOUNT_PATH, card) != ESP_OK) {
+        ESP_LOGE(TAG, "SD unmount failed; leave bus reserved until reset");
+        return e;
+    }
+    card = NULL;
+free_bus:
+    if (spi_bus_free(host.slot) == ESP_OK) bus_initialized = false;
+    else ESP_LOGE(TAG, "SPI cleanup failed; leave bus reserved until reset");
+    return e;
+}
