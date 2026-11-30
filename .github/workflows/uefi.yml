@@ -23,6 +23,7 @@ jobs:
       - run: PYTHONPATH=host python tests/uefi_eject_sim.py
       - run: PYTHONPATH=host python tests/uefi_session_sim.py
       - run: PYTHONPATH=host python tests/uefi_runner_sim.py
+      - run: PYTHONPATH=host python tests/host_ovmf_sim.py
       - uses: actions/upload-artifact@v4
         with:
           name: labkvm-uefi-probe

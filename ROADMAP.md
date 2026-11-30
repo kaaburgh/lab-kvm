@@ -191,6 +191,13 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Evidence:** SOURCE: explicit approved boot/serial, endpoint and CA binding, pinned eject helper, durable submitted/collecting phases, split submit/collect with no remote mutation replay; existing result extraction retained. See [host session](docs/host-session.md).
 - **Acceptance:** pending read-only collect can be repeated; lost export response cannot be collected or retried; exact returned generation and artifacts before advance; host tests and physical gate.
 
+### LK-M4D — Host-to-OVMF feedback integration
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M4C, LK-M3C5
+- **Evidence:** SOURCE: real host session and TLS streaming against a disposable QMP controller bridge, real OVMF result drives next compile/size. See [host feedback experiment](docs/host-ovmf-sim.md).
+- **Acceptance:** two dynamically submitted images with different binaries and sizes, actual nonce/results, no reset or USB-device removal, exact mutation counts; CI and physical validation separate.
+
 ### LK-M4 — End-to-end UEFI orchestration
 - **Status:** Blocked (LK-M3C)
 - **Depends on:** LK-M3C, LK-M4A, LK-M4B

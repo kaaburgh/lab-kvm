@@ -40,6 +40,9 @@ static EFI_STATUS write_result(EFI_FILE_HANDLE root,const UINT8 nonce[34],EFI_BL
     APPEND_LITERAL("\nblock_size=");append_hex(&p,block->Media->BlockSize,8);
     APPEND_LITERAL("\nlast_block=");append_hex(&p,block->Media->LastBlock,16);
     APPEND_LITERAL("\n");
+#ifdef LABKVM_PROBE_FEEDBACK
+    APPEND_LITERAL("feedback_variant=2\n");
+#endif
 #undef APPEND_LITERAL
     s=uefi_call_wrapper(root->Open,5,root,&f,L"RESULT.TXT",EFI_FILE_MODE_READ|EFI_FILE_MODE_WRITE|EFI_FILE_MODE_CREATE,0);
     if(EFI_ERROR(s))return s;

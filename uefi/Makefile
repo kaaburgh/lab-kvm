@@ -62,3 +62,7 @@ build/session.o: session.c efi_abi.h target_identity.h | build
 runner-sim: build/session-runner-sim.efi
 build/session-runner-sim.o: session.c efi_abi.h target_identity.h | build
 	$(CC) $(CFLAGS) -DLABKVM_QEMU_EJECT_TEST -DLABKVM_SESSION_SIM -c $< -o $@
+
+# Only built by the feedback simulation, after reading the first result.
+build/probe-feedback.o: probe.c | build
+	$(CC) $(CFLAGS) -DLABKVM_PROBE_FEEDBACK -c $< -o $@
