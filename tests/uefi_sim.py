@@ -16,10 +16,10 @@ def main():
         raise RuntimeError("Expected Ubuntu OVMF 4M firmware")
     with tempfile.TemporaryDirectory(prefix="labkvm-ovmf-") as td:
         d = Path(td)
-        for i in range(2):
+        for i,size in enumerate(image.IMAGE_SIZES_MIB):
             nonce = f"{i+1:032x}"
             disk = d / "disk.img"
-            image.create_image(ROOT / "uefi/build/probe-sim.efi", disk, nonce)
+            image.create_image(ROOT / "uefi/build/probe-sim.efi", disk, nonce,size_mib=size)
             # Only the disposable CI image has a fallback boot path.
             image._tool(["mmd", "-i", "disk.img", "::/EFI", "::/EFI/BOOT"], d)
             shutil.copyfile(ROOT / "uefi/build/probe-sim.efi", d / "BOOTX64.EFI")
@@ -33,7 +33,7 @@ def main():
                             "-device", "qemu-xhci", "-drive", "if=none,id=stick,format=raw,file=disk.img,cache=writeback",
                             "-device", "usb-storage,drive=stick,removable=on,bootindex=1"],
                            cwd=d, check=True, timeout=90)
-            print(image.read_report(disk, nonce), flush=True)
+            print({"size_mib":size,**image.read_report(disk, nonce)}, flush=True)
             disk.unlink()
             (d / "vars.fd").unlink()
 

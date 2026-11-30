@@ -144,9 +144,16 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Evidence:** SOURCE: QEMU removable SCSI disk and descriptor identity inspected; simulator-only probe loads real native helper after report, QMP and negative identity experiment in CI. See [UEFI eject](docs/uefi-eject.md).
 - **Acceptance:** actual OVMF driver teardown and successful BOT sync/eject; exact QMP tray event, actual nonce report, wrong identity has no eject; no physical claims.
 
+### LK-M3C3 — Bounded variable image sizes
+- **Status:** Implemented, validation incomplete
+- **Priority:** High
+- **Depends on:** LK-M3B10, LK-M3C2
+- **Evidence:** SOURCE: exact allowed sizes across offline FAT, transfer, storage service and EFI identity; CI covers every size in OVMF and smaller real-file lifecycle. See [image sizes](docs/image-sizes.md).
+- **Acceptance:** reject unsupported lengths, no partial download, actual capacity and same-size returned image; physical performance separate.
+
 ### LK-M3C — Same-session media change experiment
 - **Status:** Blocked on target evidence
-- **Depends on:** LK-M2B, LK-M3B, LK-M3C0, LK-M3C1, LK-M3C2
+- **Depends on:** LK-M2B, LK-M3B, LK-M3C0, LK-M3C1, LK-M3C2, LK-M3C3
 - **Acceptance:** compare media-only, targeted driver reconnect and full USB reconnect; 20 successive different nonce runs with no reboot; record host write/flush and HID availability. See hardware validation.
 
 ### LK-M4 — End-to-end UEFI orchestration

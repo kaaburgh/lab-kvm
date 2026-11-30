@@ -3,7 +3,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
-#define LABKVM_IMAGE_BYTES (64U*1024U*1024U)
+#define LABKVM_IMAGE_BYTES (64U*1024U*1024U) /* maximum; legacy RO image size */
+static inline bool media_image_size_supported(uint32_t n)
+{
+    return n==4U*1024U*1024U||n==8U*1024U*1024U||n==16U*1024U*1024U||
+           n==32U*1024U*1024U||n==LABKVM_IMAGE_BYTES;
+}
 #define LABKVM_MAX_FILE_GENERATION 0x0fffffffu
 #define LABKVM_STAGE_PATH_BYTES 128
 

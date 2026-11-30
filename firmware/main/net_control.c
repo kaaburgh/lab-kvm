@@ -125,11 +125,11 @@ static esp_err_t status_handler(httpd_req_t *r)
     char body[512];
     snprintf(body,sizeof(body),"{\"version\":1,\"serial\":\"%s\",\"boot_id\":\"%s\","
         "\"connected\":%s,\"armed\":%s,\"lease_id\":%lu,\"last_seq\":%lu,"
-        "\"ready\":%s,\"result\":\"%s\",\"storage\":\"%s\",\"storage_generation\":%lu,\"media_generation\":%llu}",
+        "\"ready\":%s,\"result\":\"%s\",\"storage\":\"%s\",\"storage_generation\":%lu,\"media_generation\":%llu,\"storage_bytes\":%lu}",
         control_serial(),boot_id,s.connected?"true":"false",s.armed?"true":"false",
         (unsigned long)s.lease_id,(unsigned long)s.seq,s.phase==KEY_IDLE?"true":"false",
         result_name(s.result),storage_phase_name(media.phase),
-        (unsigned long)media.generation,(unsigned long long)media.media_generation);
+        (unsigned long)media.generation,(unsigned long long)media.media_generation,(unsigned long)media.size);
     return respond(r,"200 OK",body);
 }
 
@@ -195,7 +195,7 @@ static esp_err_t upload_handler(httpd_req_t *r)
 {
     if(!auth(r))return unauthorized(r);
     uint32_t generation;char sha[65];uint8_t digest[32];
-    if(r->content_len!=LABKVM_IMAGE_BYTES||!transfer_identity(r,&generation)||
+    if(r->content_len>LABKVM_IMAGE_BYTES||!media_image_size_supported((uint32_t)r->content_len)||!transfer_identity(r,&generation)||
        httpd_req_get_hdr_value_str(r,"X-LabKVM-SHA256",sha,sizeof sha)!=ESP_OK||
        !lower_hex(sha,64)){
         respond(r,"400 Bad Request","{\"error\":\"invalid upload identity, size or hash\"}");
@@ -204,11 +204,11 @@ static esp_err_t upload_handler(httpd_req_t *r)
     for(unsigned i=0;i<32;++i)digest[i]=(hex_digit(sha[2*i])<<4)|hex_digit(sha[2*i+1]);
     uint8_t *buf=malloc(8192);
     if(!buf){respond(r,"503 Service Unavailable","{\"error\":\"memory\"}");return ESP_FAIL;}
-    if(!storage_upload_begin(generation,digest)){
+    if(!storage_upload_begin(generation,(uint32_t)r->content_len,digest)){
         free(buf);respond(r,"409 Conflict","{\"error\":\"storage unavailable or stale generation\"}");return ESP_FAIL;
     }
     control_force_disarm();
-    uint32_t left=LABKVM_IMAGE_BYTES;
+    uint32_t left=(uint32_t)r->content_len;
     int64_t deadline=esp_timer_get_time()+300000000LL;
     while(left){
         if(esp_timer_get_time()>=deadline)break;
@@ -256,7 +256,9 @@ static esp_err_t download_handler(httpd_req_t *r)
     httpd_resp_set_hdr(r,"Cache-Control","no-store");
     httpd_resp_set_hdr(r,"X-LabKVM-Boot-Id",boot_id);
     httpd_resp_set_hdr(r,"X-LabKVM-Generation",g);
-    uint32_t left=LABKVM_IMAGE_BYTES;
+    uint32_t left=storage_get_status().size;
+    char bytes[12];snprintf(bytes,sizeof bytes,"%lu",(unsigned long)left);
+    httpd_resp_set_hdr(r,"X-LabKVM-Image-Bytes",bytes);
     int64_t deadline=esp_timer_get_time()+300000000LL;
     while(left&&esp_timer_get_time()<deadline){
         size_t want=left>8192?8192:left;

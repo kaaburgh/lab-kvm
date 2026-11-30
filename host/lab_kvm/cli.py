@@ -30,6 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     create.add_argument("--nonce")
     create.add_argument("--eject-efi", type=Path)
     create.add_argument("--target-serial")
+    create.add_argument("--size-mib",type=int,choices=image.IMAGE_SIZES_MIB,default=64)
     report = image_sub.add_parser("report")
     report.add_argument("--image", required=True, type=Path)
     report.add_argument("--nonce", required=True)
@@ -57,7 +58,9 @@ def main(argv: list[str] | None = None) -> int:
         transfer.add_argument("--boot-id",required=True)
         transfer.add_argument("--generation",required=True,type=int)
         if op=="storage-upload":transfer.add_argument("--image",required=True,type=Path)
-        if op=="storage-download":transfer.add_argument("--output",required=True,type=Path)
+        if op=="storage-download":
+            transfer.add_argument("--output",required=True,type=Path)
+            transfer.add_argument("--expected-size-mib",type=int,choices=image.IMAGE_SIZES_MIB)
         if op!="storage-export":transfer.add_argument("--transfer-timeout",type=float,default=300)
     prov=sub.add_parser("provision",help="Local interactive generation of private NVS image (no flash)")
     prov.add_argument("--identity",required=True)
@@ -86,7 +89,8 @@ def main(argv: list[str] | None = None) -> int:
             if a.op=="storage-upload":
                 result=storage.upload(a.url,a.ca,a.token_file,a.boot_id,a.generation,a.image,a.transfer_timeout)
             elif a.op=="storage-download":
-                result=storage.download(a.url,a.ca,a.token_file,a.boot_id,a.generation,a.output,a.transfer_timeout)
+                result=storage.download(a.url,a.ca,a.token_file,a.boot_id,a.generation,a.output,a.transfer_timeout,
+                                        expected_bytes=a.expected_size_mib*1024*1024 if a.expected_size_mib else None)
             elif a.op=="storage-export":
                 storage.identity(a.boot_id,a.generation)
                 result=control.request(a.url,a.ca,a.token_file,"/v1/storage/export",
@@ -96,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
         elif a.command == "image":
             if a.image_command == "create":
                 result = image.create_image(a.efi, a.output, a.nonce,
-                                            eject_efi=a.eject_efi, target_serial=a.target_serial)
+                                            eject_efi=a.eject_efi, target_serial=a.target_serial,size_mib=a.size_mib)
             else:
                 result = image.read_report(a.image, a.nonce)
         else:

@@ -56,17 +56,17 @@ const char *storage_phase_name(storage_phase p)
 }
 bool storage_control_allowed(void){return !atomic_load(&block_hid);}
 
-bool storage_upload_begin(uint32_t generation,const uint8_t expected[32])
+bool storage_upload_begin(uint32_t generation,uint32_t size,const uint8_t expected[32])
 {
-    if(!lock||!expected)return false;
+    if(!lock||!expected||!media_image_size_supported(size))return false;
     acquire();
     bool ok=(status.phase==STORAGE_IDLE||status.phase==STORAGE_RETURNED||status.phase==STORAGE_FAILED)&&
         generation>status.generation&&generation>status.media_generation&&generation<=LABKVM_MAX_FILE_GENERATION;
-    if(ok){status.generation=generation;phase(STORAGE_UPLOADING);}
+    if(ok){status.generation=generation;status.size=size;phase(STORAGE_UPLOADING);}
     release();
     if(!ok)return false;
     control_force_disarm();
-    if(media_stage_begin(&stage,directory,generation,LABKVM_IMAGE_BYTES,expected))return true;
+    if(media_stage_begin(&stage,directory,generation,size,expected))return true;
     acquire();phase(STORAGE_FAILED);release();return false;
 }
 
@@ -132,7 +132,7 @@ FILE *storage_download_begin(uint32_t generation)
     control_force_disarm();
     FILE *f=fopen(stage.output_path,"rb");
     struct stat st;
-    if(!f||fstat(fileno(f),&st)||!S_ISREG(st.st_mode)||st.st_size!=LABKVM_IMAGE_BYTES){
+    if(!f||fstat(fileno(f),&st)||!S_ISREG(st.st_mode)||st.st_size!=stage.size){
         if(f)fclose(f);
         acquire();phase(STORAGE_FAILED);release();return NULL;
     }

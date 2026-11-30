@@ -4,7 +4,10 @@
 #include <stdbool.h>
 
 #define W(s) ((const lk_char16 *)L##s)
-#define IMAGE_SECTORS UINT64_C(131072)
+static bool supported_last_block(uint64_t n)
+{
+    return n==8191||n==16383||n==32767||n==65535||n==131071;
+}
 #ifdef LABKVM_QEMU_EJECT_TEST
 /* Compile-time simulator-only identity. Never included in hardware artifact. */
 #define TARGET_VENDOR 0x46f4
@@ -161,7 +164,7 @@ static lk_status handoff(lk_handle image,lk_system_table *st)
     s=get(bs,h,&block_guid,(void **)&block);if(s!=LK_SUCCESS)return s;
     if(!block->media||!block->media->removable||!block->media->present||
        block->media->logical_partition||block->media->read_only||
-       block->media->block_size!=512||block->media->last_block!=IMAGE_SECTORS-1)
+       block->media->block_size!=512||!supported_last_block(block->media->last_block))
         return LK_SECURITY_VIOLATION;
     s=get(bs,h,&fs_guid,(void **)&fs);if(s!=LK_SUCCESS)return s;
     uint8_t serial[13];

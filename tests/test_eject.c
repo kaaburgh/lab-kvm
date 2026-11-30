@@ -171,5 +171,5 @@ int main(void)
     run(WRONG_TAG,2,true,false);run(BAD_CSW_STATUS,2,true,false);
     run(BAD_RESIDUE,2,true,false);run(SHORT_CSW,2,true,false);
     run(EJECT_FAILURE,4,true,false);run(CLOSE_FAILURE,4,true,false);
-    puts("25 handoff cases: PASS");return 0;
+    puts("26 handoff cases: PASS");return 0;
 }

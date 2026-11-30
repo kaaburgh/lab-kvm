@@ -14,7 +14,9 @@ import stat
 import subprocess
 import tempfile
 
-IMAGE_SIZE = 64 * 1024 * 1024
+IMAGE_SIZES_MIB = (4, 8, 16, 32, 64)
+SUPPORTED_IMAGE_SIZES = tuple(n * 1024 * 1024 for n in IMAGE_SIZES_MIB)
+IMAGE_SIZE = max(SUPPORTED_IMAGE_SIZES) # legacy default and upper bound
 NONCE_RE = re.compile(r"[0-9a-f]{32}")
 SERIAL_RE = re.compile(r"[0-9a-f]{12}")
 REPORT_PREFIX = b"LABKVM-PROBE/1\nnonce="
@@ -73,8 +75,11 @@ def _regular(path: Path, limit: int, exact_size: int | None = None) -> bytes:
 
 
 def create_image(efi: Path, output: Path, nonce: str | None = None, *,
-                 eject_efi: Path | None = None, target_serial: str | None = None) -> dict:
+                 eject_efi: Path | None = None, target_serial: str | None = None, size_mib: int = 64) -> dict:
     """Create a fresh disposable image, with no automatic EFI execution."""
+    if type(size_mib) is not int or size_mib not in IMAGE_SIZES_MIB:
+        raise ImageError("Image size must be 4, 8, 16, 32 or 64 MiB")
+    size = size_mib * 1024 * 1024
     nonce = validate_nonce(nonce) if nonce is not None else secrets.token_hex(16)
     if (eject_efi is None) != (target_serial is None):
         raise ImageError("Eject helper and explicit target serial must be supplied together")
@@ -97,7 +102,7 @@ def create_image(efi: Path, output: Path, nonce: str | None = None, *,
         d = Path(td)
         img = d / "disk.img"
         with img.open("wb") as f:
-            f.truncate(IMAGE_SIZE)
+            f.truncate(size)
         for name, data in payloads.items():
             (d / name).write_bytes(data)
         _tool(["mformat", "-i", "disk.img", "-v", "LABKVM", "::"], d)
@@ -111,7 +116,7 @@ def create_image(efi: Path, output: Path, nonce: str | None = None, *,
             digest = hashlib.file_digest(f, "sha256").hexdigest()
             os.fsync(f.fileno())
         os.link(img, output)  # atomic, refuses concurrent overwrite
-    result = {"path": str(output), "nonce": nonce, "bytes": IMAGE_SIZE, "sha256": digest,
+    result = {"path": str(output), "nonce": nonce, "bytes": size, "sha256": digest,
               "efi_sha256": hashlib.sha256(program).hexdigest()}
     if eject_efi is not None:
         result.update(eject_sha256=hashlib.sha256(payloads["EJECT.EFI"]).hexdigest(),
@@ -122,7 +127,9 @@ def create_image(efi: Path, output: Path, nonce: str | None = None, *,
 def read_report(image: Path, nonce: str) -> dict:
     """Verify an offline image returned by a *confirmed* storage handoff."""
     nonce = validate_nonce(nonce)
-    snapshot = _regular(Path(image), IMAGE_SIZE, IMAGE_SIZE)
+    snapshot = _regular(Path(image), IMAGE_SIZE)
+    if len(snapshot) not in SUPPORTED_IMAGE_SIZES:
+        raise ImageError("Unsupported returned image size")
     with tempfile.TemporaryDirectory(prefix="labkvm-read-") as td:
         d = Path(td)
         (d / "disk.img").write_bytes(snapshot)
