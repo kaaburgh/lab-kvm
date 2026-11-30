@@ -29,6 +29,6 @@ The test checks actual compiled configuration bytes, boot interface class/subcla
 ## Next slices
 
 1. Build and dependency lock confirmed; CI must reject lock drift.
-2. Implement bounded key-tap state machine with fake transport tests, neutral release on failure/timeout and re-enumeration; add mouse separately.
+2. Bounded key-tap state machine integrated in neutral-only firmware, with fake transport tests; see [key engine](key-engine.md). Mouse remains separate.
 3. Add Wi-Fi provisioning, authenticated control and explicit arming/lease; no unbounded input queue or blind retries.
 4. Only then perform the physical OS/BIOS/UEFI tests, with verified backup and power path.

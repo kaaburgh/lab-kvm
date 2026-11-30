@@ -1,0 +1,7 @@
+# Bounded keyboard engine (M2A slice 2)
+
+The pure C engine allows only one key tap at a time: an explicit lease (1..60000 ms), one validated HID usage and modifier bitmask, 20..250 ms hold, 1000 ms operation deadline. No automatic replay. On disconnect, timeout, transport failure or explicit disarm, the pending operation becomes uncertain, arming is revoked and a neutral report is required when the link is ready again. Neutral reports may be retried; a nonzero report is attempted at most once. Completion means the USB transport became ready after both queued reports; not that BIOS or an application acted on the key.
+
+The firmware now uses this engine for the neutral startup path. No code path arms it or submits nonzero keys yet; network control is deliberately not exposed until provisioning, authentication, task serialization and explicit arming are implemented. The engine is owned by the USB polling task; future API must hand requests to this owner rather than call concurrently. Protocol changes revoke the lease and request neutral. USB suspend/disconnect likewise revokes; no guarantee of physical key release while the endpoint is inaccessible.
+
+Host C tests exercise actual engine code with simulated endpoint readiness, timing, bad parameters, disconnect, send failures, stuck busy endpoint and lease expiry. No physical input validation. The fixed eight-byte boot report remains unchanged.
