@@ -32,3 +32,6 @@ The test checks actual compiled configuration bytes, boot interface class/subcla
 2. Bounded key-tap state machine integrated in neutral-only firmware, with fake transport tests; see [key engine](key-engine.md). Mouse remains separate.
 3. Add Wi-Fi provisioning, authenticated control and explicit arming/lease; no unbounded input queue or blind retries.
 4. Only then perform the physical OS/BIOS/UEFI tests, with verified backup and power path.
+
+## Native composite follow-up
+The current development branch replaces the esp_tinyusb wrapper with its pinned native TinyUSB component to enable custom MSC callbacks. See [native composite](native-composite.md). The earlier single-keyboard build remains historical evidence; current composite is still neutral/no-medium until network and backing are implemented.

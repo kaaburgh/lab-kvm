@@ -6,10 +6,10 @@
 
 void app_main(void)
 {
-    ESP_LOGI("labkvm", "Development firmware: neutral boot keyboard only");
+    ESP_LOGI("labkvm", "Development composite firmware: neutral HID, no MSC medium");
     ESP_ERROR_CHECK(labkvm_usb_boot_init());
     for (;;) {
         labkvm_usb_boot_poll();
-        vTaskDelay(pdMS_TO_TICKS(10) ? pdMS_TO_TICKS(10) : 1);
+        vTaskDelay(1);
     }
 }

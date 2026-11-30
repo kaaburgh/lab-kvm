@@ -10,15 +10,54 @@
 
 #include "esp_mac.h"
 #include "esp_timer.h"
-#include "tinyusb.h"
-#include "tinyusb_default_config.h"
+#include "esp_private/usb_phy.h"
+#include "tusb.h"
 #include "class/hid/hid_device.h"
 
 static char serial[13];
-static const char lang[] = {0x09, 0x04};
 static const char *strings[] = {
-    lang, "LabKVM development", "LabKVM boot keyboard", serial, "Boot keyboard"
+    NULL, "LabKVM development", "LabKVM composite", serial,
+    "Boot keyboard", "Boot mouse", "Removable disk"
 };
+static usb_phy_handle_t phy;
+static const tusb_desc_device_t device = {
+    .bLength = sizeof(tusb_desc_device_t),
+    .bDescriptorType = TUSB_DESC_DEVICE,
+    .bcdUSB = 0x0200,
+    .bDeviceClass = 0, .bDeviceSubClass = 0, .bDeviceProtocol = 0,
+    .bMaxPacketSize0 = 64,
+    .idVendor = 0x303a, .idProduct = 0x400a, // development only
+    .bcdDevice = 0x0100,
+    .iManufacturer = 1, .iProduct = 2, .iSerialNumber = 3,
+    .bNumConfigurations = 1,
+};
+
+uint8_t const *tud_descriptor_device_cb(void)
+{
+    return (uint8_t const *)&device;
+}
+
+uint8_t const *tud_descriptor_configuration_cb(uint8_t index)
+{
+    return index == 0 ? labkvm_fs_configuration_descriptor : NULL;
+}
+
+uint16_t const *tud_descriptor_string_cb(uint8_t index, uint16_t langid)
+{
+    static uint16_t buf[32];
+    (void)langid;
+    if (!index) {
+        buf[0] = (TUSB_DESC_STRING << 8) | 4;
+        buf[1] = 0x0409;
+        return buf;
+    }
+    if (index >= sizeof(strings)/sizeof(strings[0])) return NULL;
+    size_t n = strlen(strings[index]);
+    if (n > 31) n = 31;
+    for (size_t i = 0; i < n; ++i) buf[i+1] = (uint8_t)strings[index][i];
+    buf[0] = (TUSB_DESC_STRING << 8) | (2*n+2);
+    return buf;
+}
 static atomic_uchar led_state;
 static atomic_uchar idle_rate;
 static atomic_bool refresh = true;
@@ -28,13 +67,19 @@ static key_engine engine;
 
 uint8_t const *tud_hid_descriptor_report_cb(uint8_t instance)
 {
-    return instance == 0 ? labkvm_hid_report_descriptor : NULL;
+    if (instance == 0) return labkvm_hid_report_descriptor;
+    if (instance == 1) return labkvm_mouse_report_descriptor;
+    return NULL;
 }
 
 uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t report_id,
                               hid_report_type_t report_type, uint8_t *buffer,
                               uint16_t reqlen)
 {
+    if (instance == 1 && report_id == 0 && report_type == HID_REPORT_TYPE_INPUT && reqlen >= 3) {
+        memset(buffer, 0, 3);
+        return 3;
+    }
     if (instance != 0 || report_id != 0) return 0;
     if (report_type == HID_REPORT_TYPE_INPUT && reqlen >= LABKVM_KEYBOARD_REPORT_SIZE) {
         memset(buffer, 0, LABKVM_KEYBOARD_REPORT_SIZE);
@@ -68,6 +113,7 @@ void tud_hid_set_protocol_cb(uint8_t instance, uint8_t protocol)
 
 bool tud_hid_set_idle_cb(uint8_t instance, uint8_t rate)
 {
+    if (instance == 1) return true;
     if (instance != 0) return false;
     atomic_store(&idle_rate, rate);
     atomic_store(&refresh, true);
@@ -84,12 +130,18 @@ esp_err_t labkvm_usb_boot_init(void)
         snprintf(serial + 2*i, sizeof(serial) - 2*i, "%02x", (unsigned)mac[i]);
     }
 
-    tinyusb_config_t cfg = TINYUSB_DEFAULT_CONFIG();
-    cfg.descriptor.device = NULL;  // Espressif example/development VID/PID only
-    cfg.descriptor.full_speed_config = labkvm_fs_configuration_descriptor;
-    cfg.descriptor.string = strings;
-    cfg.descriptor.string_count = sizeof(strings) / sizeof(strings[0]);
-    return tinyusb_driver_install(&cfg);
+    usb_phy_config_t phy_cfg = {
+        .controller = USB_PHY_CTRL_OTG, .target = USB_PHY_TARGET_INT,
+        .otg_mode = USB_OTG_MODE_DEVICE, .otg_speed = USB_PHY_SPEED_FULL
+    };
+    err = usb_new_phy(&phy_cfg, &phy);
+    if (err != ESP_OK) return err;
+    tusb_rhport_init_t init = {.role = TUSB_ROLE_DEVICE, .speed = TUSB_SPEED_FULL};
+    if (!tusb_init(0, &init)) {
+        usb_del_phy(phy);
+        return ESP_FAIL;
+    }
+    return ESP_OK;
 }
 
 static bool emit_report(void *ctx, uint8_t modifier, uint8_t key)
@@ -101,8 +153,17 @@ static bool emit_report(void *ctx, uint8_t modifier, uint8_t key)
     return true;
 }
 
+void tud_mount_cb(void) { atomic_store(&protocol_changed, true); }
+void tud_umount_cb(void) { atomic_store(&protocol_changed, true); }
+void tud_suspend_cb(bool remote_wakeup_en)
+{
+    (void)remote_wakeup_en;
+    atomic_store(&protocol_changed, true);
+}
+
 void labkvm_usb_boot_poll(void)
 {
+    tud_task_ext(0, false);
     static int64_t last_idle_report;
     static bool was_ready;
     bool connected = tud_ready();
