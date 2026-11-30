@@ -12,6 +12,8 @@ jobs:
       - run: |
           cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/main/usb_descriptor.c tests/test_usb_descriptor.c -o /tmp/labkvm-descriptor-test
           /tmp/labkvm-descriptor-test
+          cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/main/media_state.c tests/test_media_state.c -o /tmp/labkvm-media-test
+          /tmp/labkvm-media-test
   esp32s3:
     runs-on: ubuntu-24.04
     container:
