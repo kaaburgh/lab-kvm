@@ -1,0 +1,42 @@
+name: Firmware build
+on:
+  pull_request:
+  push:
+permissions:
+  contents: read
+jobs:
+  descriptor:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/main/usb_descriptor.c tests/test_usb_descriptor.c -o /tmp/labkvm-descriptor-test
+          /tmp/labkvm-descriptor-test
+  esp32s3:
+    runs-on: ubuntu-24.04
+    container:
+      image: espressif/idf:v5.5.2
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build development firmware
+        run: |
+          source /opt/esp/idf/export.sh
+          idf.py --version
+          idf.py -C firmware set-target esp32s3
+          idf.py -C firmware build
+          cat firmware/dependencies.lock
+          sha256sum firmware/build/labkvm.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: labkvm-esp32s3-development
+          if-no-files-found: error
+          path: |
+            firmware/build/labkvm.bin
+            firmware/build/bootloader/bootloader.bin
+            firmware/build/partition_table/partition-table.bin
+            firmware/build/flasher_args.json
+            firmware/dependencies.lock
+            firmware/sdkconfig

@@ -15,3 +15,5 @@ backups/
 *.bin
 *.efi
 *.pcap
+firmware/managed_components/
+firmware/sdkconfig.old
