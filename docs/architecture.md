@@ -20,3 +20,6 @@ Versioned status with boot/session ID, armed state, USB configured, storage gene
 
 ## Non-goals
 No custom PCB, browser frontend, remote internet access, PS5 guarantee, OCR-dependent success, or agent-relay integration for MVP. Separate board HAL for display, encoder, power, SPI; independent core for protocol and storage. Later LabAgent may keep one EFI session alive with network or USB transport; not required until MSC experiment gives evidence.
+
+## Priority revision 2026-11-30
+Structured report transport is the primary workflow. Capture is optional for diagnostics and initial BIOS navigation, not a gate for M4. A report-driven run still requires explicit initial Shell context and safe storage handoff; report absence or mismatch must stop rather than trigger blind key replay.

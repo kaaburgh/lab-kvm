@@ -1,0 +1,121 @@
+"""Offline FAT image construction and strict UEFI report verification.
+
+Never use these functions on an image currently exported to a physical target.
+The firmware ownership protocol (not implemented here) must enforce this.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+from pathlib import Path
+import re
+import secrets
+import stat
+import subprocess
+import tempfile
+
+IMAGE_SIZE = 64 * 1024 * 1024
+NONCE_RE = re.compile(r"[0-9a-f]{32}")
+REPORT_PREFIX = b"LABKVM-PROBE/1\nnonce="
+MAX_EFI = 16 * 1024 * 1024
+
+
+class ImageError(RuntimeError):
+    pass
+
+
+def validate_nonce(nonce: str) -> str:
+    if NONCE_RE.fullmatch(nonce) is None:
+        raise ImageError("Nonce must be exactly 32 lowercase hex digits")
+    return nonce
+
+
+def expected_report(nonce: str) -> bytes:
+    return REPORT_PREFIX + validate_nonce(nonce).encode("ascii") + b"\nstatus=ok\n"
+
+
+def verify_report(data: bytes, nonce: str) -> None:
+    if data != expected_report(nonce):
+        raise ImageError("Report missing, malformed, stale, or mismatched nonce")
+
+
+def _tool(args: list[str], cwd: Path) -> None:
+    # cwd and relative filenames are private and controlled; avoid interpreting
+    # operator filenames as mtools options, image offsets or drive specifiers.
+    env = dict(os.environ, MTOOLSRC="/dev/null", LC_ALL="C")
+    try:
+        p = subprocess.run(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                           capture_output=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ImageError(f"{args[0]} could not complete: {exc}") from exc
+    if p.returncode:
+        raise ImageError(f"{args[0]} failed: {p.stderr[-1200:].decode(errors='replace')}")
+
+
+def _regular(path: Path, limit: int, exact_size: int | None = None) -> bytes:
+    # No symlinks, device nodes or named pipes; bounded snapshot of local input.
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as f:
+        meta = os.fstat(f.fileno())
+        if not stat.S_ISREG(meta.st_mode) or not 0 < meta.st_size <= limit:
+            raise ImageError("Expected bounded regular file")
+        if exact_size is not None and meta.st_size != exact_size:
+            raise ImageError("Unexpected image size")
+        data = f.read(limit + 1)
+        if len(data) != meta.st_size:
+            raise ImageError("Input changed while reading")
+        after = os.fstat(f.fileno())
+        if (after.st_mtime_ns, after.st_ctime_ns, after.st_size) != (
+                meta.st_mtime_ns, meta.st_ctime_ns, meta.st_size):
+            raise ImageError("Input changed while reading")
+        return data
+
+
+def create_image(efi: Path, output: Path, nonce: str | None = None) -> dict:
+    """Create a fresh disposable image, with no automatic EFI execution."""
+    nonce = validate_nonce(nonce) if nonce is not None else secrets.token_hex(16)
+    output = Path(output)
+    if os.path.lexists(output):
+        raise ImageError("Refusing to overwrite existing image")
+    program = _regular(Path(efi), MAX_EFI)
+    if not program.startswith(b"MZ"):
+        raise ImageError("Input lacks a PE/COFF executable signature")
+    with tempfile.TemporaryDirectory(prefix=".labkvm-image-", dir=output.parent) as td:
+        d = Path(td)
+        img = d / "disk.img"
+        with img.open("wb") as f:
+            f.truncate(IMAGE_SIZE)
+        (d / "PROBE.EFI").write_bytes(program)
+        (d / "NONCE.TXT").write_bytes(nonce.encode("ascii") + b"\n")
+        _tool(["mformat", "-i", "disk.img", "-v", "LABKVM", "::"], d)
+        _tool(["mcopy", "-i", "disk.img", "PROBE.EFI", "NONCE.TXT", "::/"], d)
+        # Round-trip verify what was actually written to the FAT.
+        _tool(["mcopy", "-i", "disk.img", "::/PROBE.EFI", "roundtrip.efi"], d)
+        _tool(["mcopy", "-i", "disk.img", "::/NONCE.TXT", "roundtrip.txt"], d)
+        if (d / "roundtrip.efi").read_bytes() != program or (
+                d / "roundtrip.txt").read_bytes() != nonce.encode("ascii") + b"\n":
+            raise ImageError("FAT round-trip mismatch")
+        with img.open("rb") as f:
+            digest = hashlib.file_digest(f, "sha256").hexdigest()
+            os.fsync(f.fileno())
+        os.link(img, output)  # atomic, refuses concurrent overwrite
+    return {"path": str(output), "nonce": nonce, "bytes": IMAGE_SIZE, "sha256": digest,
+            "efi_sha256": hashlib.sha256(program).hexdigest()}
+
+
+def read_report(image: Path, nonce: str) -> dict:
+    """Verify an offline image returned by a *confirmed* storage handoff."""
+    nonce = validate_nonce(nonce)
+    snapshot = _regular(Path(image), IMAGE_SIZE, IMAGE_SIZE)
+    with tempfile.TemporaryDirectory(prefix="labkvm-read-") as td:
+        d = Path(td)
+        (d / "disk.img").write_bytes(snapshot)
+        _tool(["mcopy", "-i", "disk.img", "::/NONCE.TXT", "nonce.txt"], d)
+        _tool(["mcopy", "-i", "disk.img", "::/REPORT.TXT", "report.txt"], d)
+        if _regular(d / "nonce.txt", 33) != nonce.encode("ascii") + b"\n":
+            raise ImageError("Image nonce mismatch")
+        report = _regular(d / "report.txt", 128)
+        verify_report(report, nonce)
+    return {"nonce": nonce, "status": "ok", "report_sha256": hashlib.sha256(report).hexdigest(),
+            "image_sha256": hashlib.sha256(snapshot).hexdigest(),
+            "ownership": "not-verified-by-offline-tool"}
