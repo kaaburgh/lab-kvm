@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lab-kvm"
+version = "0.1.0"
+description = "Host CLI for controlled physical BIOS and UEFI experiments"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+lab-kvm = "lab_kvm.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["lab_kvm*"]
