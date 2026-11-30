@@ -22,6 +22,10 @@ jobs:
           /tmp/labkvm-journal-test
           cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/main/media_stage.c tests/test_media_stage.c -lcrypto -o /tmp/labkvm-stage-test
           /tmp/labkvm-stage-test
+          cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Ifirmware/main firmware/main/media_state.c firmware/main/media_file.c firmware/main/media_journal.c firmware/main/media_stage.c firmware/main/msc_empty.c firmware/main/storage_service.c tests/test_storage_service.c -lcrypto -pthread -o /tmp/labkvm-service-test
+          /tmp/labkvm-service-test
+          /tmp/labkvm-service-test dirty-boot
+          /tmp/labkvm-service-test commit-failure
           cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Ifirmware/main firmware/main/media_state.c firmware/main/media_file.c firmware/main/msc_empty.c tests/test_msc_media.c -o /tmp/labkvm-msc-test
           /tmp/labkvm-msc-test
           cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Ifirmware/main firmware/main/media_state.c firmware/main/media_file.c firmware/main/msc_empty.c tests/test_msc_rw.c -o /tmp/labkvm-msc-rw-test

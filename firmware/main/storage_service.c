@@ -21,7 +21,7 @@ static void release(void){xSemaphoreGive(lock);}
 static void phase(storage_phase p)
 {
     status.phase=p;
-    atomic_store(&block_hid,p==STORAGE_UPLOADING||p==STORAGE_EXPORT_PENDING||p==STORAGE_DOWNLOADING);
+    atomic_store(&block_hid,p==STORAGE_UPLOADING||p==STORAGE_EXPORT_PENDING||p==STORAGE_DOWNLOADING||p==STORAGE_QUARANTINED);
 }
 
 bool storage_init(const char *dir,media_journal *journal)
@@ -65,6 +65,7 @@ bool storage_upload_begin(uint32_t generation,const uint8_t expected[32])
     if(ok){status.generation=generation;phase(STORAGE_UPLOADING);}
     release();
     if(!ok)return false;
+    control_force_disarm();
     if(media_stage_begin(&stage,directory,generation,LABKVM_IMAGE_BYTES,expected))return true;
     acquire();phase(STORAGE_FAILED);release();return false;
 }
@@ -92,7 +93,7 @@ bool storage_request_export(uint32_t generation,uint64_t now_ms)
     acquire();
     bool ok=status.phase==STORAGE_STAGED&&status.generation==generation;
     if(ok){export_deadline=now_ms+10000;phase(STORAGE_EXPORT_PENDING);}
-    release();return ok;
+    release();if(ok)control_force_disarm();return ok;
 }
 
 void storage_poll(bool usb_ready,bool hid_neutral,uint64_t now_ms)
@@ -128,6 +129,7 @@ FILE *storage_download_begin(uint32_t generation)
     if(ok)phase(STORAGE_DOWNLOADING);
     release();
     if(!ok)return NULL;
+    control_force_disarm();
     FILE *f=fopen(stage.output_path,"rb");
     struct stat st;
     if(!f||fstat(fileno(f),&st)||!S_ISREG(st.st_mode)||st.st_size!=LABKVM_IMAGE_BYTES){
