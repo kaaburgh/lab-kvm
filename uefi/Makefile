@@ -35,3 +35,13 @@ build/eject.efi: build/eject.obj
 test-eject: | build
 	$(CC) -std=c11 -DLABKVM_HOST_TEST -fshort-wchar -Wall -Wextra -Werror -g -fsanitize=address,undefined eject.c ../tests/test_eject.c -I. -o build/test-eject
 	./build/test-eject
+
+# QEMU-only variants, deliberately excluded from release/artifact paths.
+.PHONY: eject-sim
+eject-sim: build/probe-eject-sim.efi build/eject-sim.efi
+build/probe-eject-sim.o: probe.c | build
+	$(CC) $(CFLAGS) -DLABKVM_SIM_EJECT -c $< -o $@
+build/eject-sim.obj: eject.c efi_abi.h | build
+	$(CLANG) --target=x86_64-pc-windows-msvc -std=c11 -Os -ffreestanding -fno-builtin -fno-stack-protector -fshort-wchar -mno-red-zone -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -DLABKVM_QEMU_EJECT_TEST -c $< -o $@
+build/eject-sim.efi: build/eject-sim.obj
+	$(LLD_LINK) /subsystem:efi_application /entry:efi_main /nodefaultlib /machine:x64 /dynamicbase /fixed:no /out:$@ $<

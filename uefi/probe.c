@@ -78,6 +78,27 @@ done:
     return s;
 }
 
+#ifdef LABKVM_SIM_EJECT
+/* Simulator only: load the native eject test application from this exact
+ * volume after the real report path has closed and flushed all files. */
+static EFI_STATUS run_eject_sim(EFI_HANDLE image)
+{
+    EFI_LOADED_IMAGE *loaded = NULL;
+    EFI_STATUS s = uefi_call_wrapper(BS->HandleProtocol, 3, image,
+                                    &LoadedImageProtocol, (VOID **)&loaded);
+    if (EFI_ERROR(s)) return s;
+    EFI_DEVICE_PATH *path = FileDevicePath(loaded->DeviceHandle, L"\\EJECT.EFI");
+    if (!path) return EFI_OUT_OF_RESOURCES;
+    EFI_HANDLE child = NULL;
+    s = uefi_call_wrapper(BS->LoadImage, 6, FALSE, image, path, NULL, 0, &child);
+    FreePool(path);
+    if (EFI_ERROR(s)) return s;
+    s = uefi_call_wrapper(BS->StartImage, 3, child, NULL, NULL);
+    // The QEMU-only child should exit the simulator, never return here.
+    return EFI_ERROR(s) ? s : EFI_DEVICE_ERROR;
+}
+#endif
+
 EFI_STATUS efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st)
 {
     InitializeLib(image, st);
@@ -88,6 +109,11 @@ EFI_STATUS efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st)
     if (!EFI_ERROR(s)) uefi_call_wrapper(RT->ResetSystem, 4, EfiResetShutdown, s, 0, NULL);
     // On failure do not report a clean simulator exit; test harness times out.
     if (EFI_ERROR(s)) for (;;) uefi_call_wrapper(BS->Stall, 1, 1000000);
+#endif
+#ifdef LABKVM_SIM_EJECT
+    if (!EFI_ERROR(s)) s = run_eject_sim(image);
+    Print(L"LabKVM simulator eject failed: %r\r\n", s);
+    for (;;) uefi_call_wrapper(BS->Stall, 1, 1000000);
 #endif
     return s;
 }

@@ -5,6 +5,24 @@
 
 #define W(s) ((const lk_char16 *)L##s)
 #define IMAGE_SECTORS UINT64_C(131072)
+#ifdef LABKVM_QEMU_EJECT_TEST
+/* Compile-time simulator-only identity. Never included in hardware artifact. */
+#define TARGET_VENDOR 0x46f4
+#define TARGET_PRODUCT_ID 0x0001
+#define TARGET_PRODUCT "QEMU USB HARDDRIVE"
+#define TARGET_INTERFACE 0
+#define EP_OUT 0x02
+#define EP_IN 0x81
+static bool packet_ok(uint16_t n){return n==64||n==512||n==1024;}
+#else
+#define TARGET_VENDOR 0x303a
+#define TARGET_PRODUCT_ID 0x400a
+#define TARGET_PRODUCT "LabKVM composite"
+#define TARGET_INTERFACE 2
+#define EP_OUT 0x03
+#define EP_IN 0x83
+static bool packet_ok(uint16_t n){return n==64;}
+#endif
 static const lk_guid loaded_guid={0x5b1b31a1,0x9562,0x11d2,{0x8e,0x3f,0x00,0xa0,0xc9,0x69,0x72,0x3b}};
 static const lk_guid fs_guid={0x964e5b22,0x6459,0x11d2,{0x8e,0x39,0x00,0xa0,0xc9,0x69,0x72,0x3b}};
 static const lk_guid block_guid={0x964e5b21,0x6459,0x11d2,{0x8e,0x39,0x00,0xa0,0xc9,0x69,0x72,0x3b}};
@@ -88,16 +106,16 @@ static bool string_eq(lk_boot_services *bs,lk_usb_io *u,uint8_t idx,const uint8_
 static bool is_labkvm(lk_boot_services *bs,lk_usb_io *u,const uint8_t serial[13])
 {
     uint8_t d[18],i[9],e[7];
-    static const uint8_t product[]="LabKVM composite";
+    static const uint8_t product[]=TARGET_PRODUCT;
     if(u->GetDevice(u,d)!=LK_SUCCESS||d[0]!=18||d[1]!=1||
-       le16(d+8)!=0x303a||le16(d+10)!=0x400a||d[17]!=1)return false;
+       le16(d+8)!=TARGET_VENDOR||le16(d+10)!=TARGET_PRODUCT_ID||d[17]!=1)return false;
     if(u->GetInterface(u,i)!=LK_SUCCESS||i[0]!=9||i[1]!=4||
-       i[2]!=2||i[3]!=0||i[4]!=2||i[5]!=8||i[6]!=6||i[7]!=0x50)return false;
+       i[2]!=TARGET_INTERFACE||i[3]!=0||i[4]!=2||i[5]!=8||i[6]!=6||i[7]!=0x50)return false;
     unsigned endpoints=0;
     for(uint8_t j=0;j<2;j++){
         if(u->GetEndpoint(u,j,e)!=LK_SUCCESS||e[0]!=7||e[1]!=5||
-           (e[3]&3)!=2||le16(e+4)!=64)return false;
-        if(e[2]==0x03)endpoints|=1;else if(e[2]==0x83)endpoints|=2;else return false;
+           (e[3]&3)!=2||!packet_ok(le16(e+4)))return false;
+        if(e[2]==EP_OUT)endpoints|=1;else if(e[2]==EP_IN)endpoints|=2;else return false;
     }
     return endpoints==3&&string_eq(bs,u,d[15],product,sizeof(product)-1)&&
            string_eq(bs,u,d[16],serial,12);
@@ -112,11 +130,11 @@ static lk_status bot(lk_usb_io *u,const uint8_t *cdb,uint8_t cdb_len,uint32_t ta
     put32(cbw,UINT32_C(0x43425355));put32(cbw+4,tag);cbw[14]=cdb_len;
     for(uint8_t i=0;i<cdb_len;i++)cbw[15+i]=cdb[i];
     size_t n=sizeof cbw;uint32_t usb_status=0;
-    lk_status s=u->Bulk(u,0x03,cbw,&n,5000,&usb_status);
+    lk_status s=u->Bulk(u,EP_OUT,cbw,&n,5000,&usb_status);
     if(s!=LK_SUCCESS)return s;
     if(usb_status||n!=sizeof cbw)return LK_DEVICE_ERROR;
     n=sizeof csw;usb_status=0;
-    s=u->Bulk(u,0x83,csw,&n,30000,&usb_status);
+    s=u->Bulk(u,EP_IN,csw,&n,30000,&usb_status);
     if(s!=LK_SUCCESS)return s;
     if(usb_status||n!=sizeof csw||le32(csw)!=UINT32_C(0x53425355)||
        le32(csw+4)!=tag||le32(csw+8)!=0||csw[12]!=0)return LK_DEVICE_ERROR;
@@ -129,7 +147,7 @@ static bool absent(lk_boot_services *bs,lk_handle h,const lk_guid *g)
     return s==LK_UNSUPPORTED||s==LK_NOT_FOUND;
 }
 
-lk_status LK_EFIAPI efi_main(lk_handle image,lk_system_table *st)
+static lk_status handoff(lk_handle image,lk_system_table *st)
 {
     lk_boot_services *bs=st->boot;
     lk_loaded_image *li=NULL;lk_fs *fs=NULL;lk_block_io *block=NULL;lk_usb_io *usb=NULL;
@@ -171,5 +189,17 @@ lk_status LK_EFIAPI efi_main(lk_handle image,lk_system_table *st)
         s==LK_SUCCESS?W("LabKVM eject sent; verify returned generation on controller.\r\n"):
                       W("LabKVM eject uncertain or failed; do not retry.\r\n"));
     /* Do not reconnect here. The next image is staged by the controller. */
+    return s;
+}
+
+lk_status LK_EFIAPI efi_main(lk_handle image,lk_system_table *st)
+{
+    lk_status s=handoff(image,st);
+#ifdef LABKVM_QEMU_EJECT_TEST
+    /* QEMU isa-debug-exit, only in the non-distributed simulator binary. */
+    uint32_t result=s==LK_SUCCESS?0x10:0x11;
+    __asm__ volatile ("outl %0,%w1" : : "a"(result), "Nd"((uint16_t)0xf4));
+    for(;;)__asm__ volatile("hlt");
+#endif
     return s;
 }
