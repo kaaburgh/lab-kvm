@@ -32,3 +32,5 @@ Use the integrated development branch only after its CI/evidence review, not an 
 The managed firmware is published separately from the inert default development build; verify the exact archive using [managed artifact](managed-artifact.md). This is an offline gate, not authorization to flash. Never substitute the inert default artifact or use an unreviewed PR build.
 
 For current actionable steps and exact command order, use [first physical session](first-physical-session.md). The managed build has no read-only upload/export mode: do not claim a read-only media test from its no-medium enumeration. If needed, a separate RO build is a separate approved flash experiment. For the initial managed test, keep the LUN empty on a normal OS, then test only a disposable 4 MiB image on the chosen UEFI target. No global reconnect while writable.
+
+Managed Plus now reserves nRF24 CS44/CE43 inactive and disables the application UART console (and second-stage bootloader log output); no external UART or other expansion hardware. The separate legacy RO build still requires nRF24 absent. Actual ROM-time pin behavior remains unverified.

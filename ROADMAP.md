@@ -46,7 +46,7 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Status:** Implemented, validation incomplete
 - **Priority:** Critical
 - **Depends on:** LK-M2B0, LK-M2B1, LK-M4F
-- **Evidence:** SOURCE: exact first-session procedure, offline initial flash-input map and real IDF/NVS integration test, USB descriptor provisional 500 mA and HID input gating correction. TI charger and vendor sources reviewed. Physical power, revision, full backup and actual restore remain unverified.
+- **Evidence:** SOURCE: exact first-session procedure, offline initial flash-input map and real IDF/NVS integration test, USB descriptor provisional 500 mA and HID input gating correction. TI charger and vendor sources reviewed. Managed Plus disables console and reserves nRF24 CS44/CE43 inactive; actual installed expansion and ROM behavior remain unverified. Physical power, revision, full backup and actual restore remain unverified.
 - **Acceptance:** candidate CI builds/artifacts and offline plan tests; operator follows read-only first gate. No experimental flash until explicit recovery and electrical approval. See [first physical session](docs/first-physical-session.md).
 
 ### LK-M2B — Board and backup + HID hardware

@@ -51,7 +51,8 @@ def validate_partition(data):
 def validate(data):
     cfg=data["sdkconfig"].decode("utf-8").splitlines()
     required=("CONFIG_IDF_TARGET=\"esp32s3\"","CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y",
-              "CONFIG_LABKVM_TEMBED_PLUS_MANAGED_SD=y","CONFIG_PARTITION_TABLE_CUSTOM=y")
+              "CONFIG_LABKVM_TEMBED_PLUS_MANAGED_SD=y","CONFIG_PARTITION_TABLE_CUSTOM=y",
+              "CONFIG_ESP_CONSOLE_NONE=y","CONFIG_BOOTLOADER_LOG_LEVEL_NONE=y")
     if not all(x in cfg for x in required) or "CONFIG_LABKVM_TEMBED_PLUS_SD=y" in cfg:
         raise ValueError("Wrong firmware config; require managed standalone ESP32-S3 build")
     validate_partition(data["partition-table.bin"])

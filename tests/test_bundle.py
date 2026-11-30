@@ -25,7 +25,7 @@ class BundleTests(unittest.TestCase):
         (self.build/"partition_table/partition-table.bin").write_bytes(self.table)
         self.args={"flash_files":{hex(k):v for k,v in bundle.FLASH_FILES.items()}}
         (self.build/"flasher_args.json").write_text(json.dumps(self.args))
-        self.config=self.d/"sdkconfig";self.config.write_text('CONFIG_IDF_TARGET="esp32s3"\nCONFIG_ESPTOOLPY_FLASHSIZE_16MB=y\nCONFIG_LABKVM_TEMBED_PLUS_MANAGED_SD=y\nCONFIG_PARTITION_TABLE_CUSTOM=y\n')
+        self.config=self.d/"sdkconfig";self.config.write_text('CONFIG_IDF_TARGET="esp32s3"\nCONFIG_ESPTOOLPY_FLASHSIZE_16MB=y\nCONFIG_LABKVM_TEMBED_PLUS_MANAGED_SD=y\nCONFIG_PARTITION_TABLE_CUSTOM=y\nCONFIG_ESP_CONSOLE_NONE=y\nCONFIG_BOOTLOADER_LOG_LEVEL_NONE=y\n')
         self.lock=self.d/"lock";self.lock.write_text("test lock")
         self.csv=self.d/"partitions.csv";self.csv.write_text("fixture")
         self.out=self.d/"artifact"

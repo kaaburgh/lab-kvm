@@ -1,4 +1,5 @@
 #include "board_sd.h"
+#include "sdkconfig.h"
 #include "msc_media.h"
 #include "driver/gpio.h"
 #include "driver/spi_common.h"
@@ -12,19 +13,20 @@ static const char *TAG = "board_sd";
 #define MOUNT_PATH "/labkvm_sd"
 #define IMAGE_PATH MOUNT_PATH "/LABKVM/IN.IMG"
 enum { PIN_MOSI=9, PIN_MISO=10, PIN_SCK=11,
-       PIN_SD_CS=13, PIN_LCD_CS=41, PIN_CC1101_CS=12 };
+       PIN_SD_CS=13, PIN_LCD_CS=41, PIN_CC1101_CS=12,
+       PIN_NRF24_CE=43, PIN_NRF24_CS=44 };
 
 static sdmmc_card_t *card;
 static bool bus_initialized;
 
-static esp_err_t select_high(gpio_num_t pin)
+static esp_err_t output_level(gpio_num_t pin, bool high)
 {
     /* Set output latch first, before enabling output, to avoid a low pulse. */
-    esp_err_t e = gpio_set_level(pin, 1);
+    esp_err_t e = gpio_set_level(pin, high ? 1 : 0);
     if (e != ESP_OK) return e;
     gpio_config_t c = {.pin_bit_mask = 1ULL << pin, .mode = GPIO_MODE_OUTPUT,
-                       .pull_up_en = GPIO_PULLUP_ENABLE,
-                       .pull_down_en = GPIO_PULLDOWN_DISABLE,
+                       .pull_up_en = high ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE,
+                       .pull_down_en = high ? GPIO_PULLDOWN_DISABLE : GPIO_PULLDOWN_ENABLE,
                        .intr_type = GPIO_INTR_DISABLE};
     return gpio_config(&c);
 }
@@ -32,11 +34,22 @@ static esp_err_t select_high(gpio_num_t pin)
 static esp_err_t mount_card(void)
 {
     if (bus_initialized || card) return ESP_ERR_INVALID_STATE;
-    /* Board reference explicitly calls for inactive CS high. External
-     * nRF24 must be absent: GPIO44 is shared with UART and isn't driven. */
-    esp_err_t e = select_high(PIN_LCD_CS);
-    if (e == ESP_OK) e = select_high(PIN_CC1101_CS);
-    if (e == ESP_OK) e = select_high(PIN_SD_CS);
+    /* Board reference calls for all inactive CS high before SPI.
+     * Managed Plus build reserves the nRF24 expansion pins, not UART.
+     * No radio commands or initialization. ROM-time pin state unverified. */
+#if CONFIG_LABKVM_TEMBED_PLUS_MANAGED_SD
+#if !CONFIG_ESP_CONSOLE_NONE
+#error "Managed Plus requires no UART/USB console on shared expansion pins"
+#endif
+    esp_err_t e = output_level(PIN_NRF24_CS, true);
+    if (e == ESP_OK) e = output_level(PIN_NRF24_CE, false);
+#else
+    /* Legacy read-only build retains UART; expansion radio must be absent. */
+    esp_err_t e = ESP_OK;
+#endif
+    if (e == ESP_OK) e = output_level(PIN_LCD_CS, true);
+    if (e == ESP_OK) e = output_level(PIN_CC1101_CS, true);
+    if (e == ESP_OK) e = output_level(PIN_SD_CS, true);
     if (e != ESP_OK) return e;
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
     host.max_freq_khz = 10000; // conservative development setting
