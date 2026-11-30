@@ -76,9 +76,16 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Evidence:** SOURCE: real file read/write/sync, journal store contract and fault tests. See [media RW](docs/media-rw.md).
 - **Acceptance:** dirty-before-export, bounded writes, sync/close-before-clean, disconnect/failed I/O quarantine, host real-file tests. Persistent journal and USB attachment separate.
 
+### LK-M3B5 — Dedicated NVS lifecycle journal
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M3B4
+- **Evidence:** SOURCE: dedicated partition and single-record NVS adapter, fault simulation, initial partition generation. See [media journal](docs/media-journal.md).
+- **Acceptance:** no auto-reset, monotonic dirty/clean transitions, commit failure fail-closed, real generator and firmware build; physical power-loss validation separate.
+
 ### LK-M3B — Composite USB / MSC implementation
 - **Status:** Blocked (LK-M3B2)
-- **Depends on:** LK-M2A, LK-M3A, LK-M3B0, LK-M3B1, LK-M3B2, LK-M3B3, LK-M3B4
+- **Depends on:** LK-M2A, LK-M3A, LK-M3B0, LK-M3B1, LK-M3B2, LK-M3B3, LK-M3B4, LK-M3B5
 - **Acceptance:** build and tests; removable LUN, no-medium state, generation tracking, bounded I/O; no auto-format.
 
 ### LK-M3C — Same-session media change experiment

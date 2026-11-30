@@ -55,12 +55,18 @@ def main(argv: list[str] | None = None) -> int:
     prov.add_argument("--output-dir",required=True,type=Path)
     prov.add_argument("--nvs-generator",required=True,type=Path)
     prov.add_argument("--openssl",default="openssl")
+    journal=sub.add_parser("new-media-journal",help="Initial-device-only clean journal image (no flash)")
+    journal.add_argument("--new-device",action="store_true",required=True)
+    journal.add_argument("--output",required=True,type=Path)
+    journal.add_argument("--nvs-generator",required=True,type=Path)
     a = p.parse_args(argv)
     try:
         if a.command == "devices":
             result = {"devices": [asdict(d) for d in capture.list_devices(a.timeout)]}
         elif a.command == "provision":
             result=provision.interactive(a.identity,a.output_dir,a.nvs_generator,a.openssl)
+        elif a.command == "new-media-journal":
+            result=provision.new_media_journal(a.output,a.nvs_generator,new_device=a.new_device)
         elif a.command == "control":
             body = None
             if a.op == "arm":
