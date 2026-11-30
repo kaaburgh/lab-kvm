@@ -75,7 +75,9 @@ def _regular(path: Path, limit: int, exact_size: int | None = None) -> bytes:
 
 
 def create_image(efi: Path, output: Path, nonce: str | None = None, *,
-                 eject_efi: Path | None = None, target_serial: str | None = None, size_mib: int = 64) -> dict:
+                 eject_efi: Path | None = None, target_serial: str | None = None, size_mib: int = 64,
+                 session_id: str | None = None, session_step: int | None = None,
+                 session_count: int | None = None, runner_efi: Path | None = None) -> dict:
     """Create a fresh disposable image, with no automatic EFI execution."""
     if type(size_mib) is not int or size_mib not in IMAGE_SIZES_MIB:
         raise ImageError("Image size must be 4, 8, 16, 32 or 64 MiB")
@@ -85,6 +87,13 @@ def create_image(efi: Path, output: Path, nonce: str | None = None, *,
         raise ImageError("Eject helper and explicit target serial must be supplied together")
     if target_serial is not None and SERIAL_RE.fullmatch(target_serial) is None:
         raise ImageError("Target serial must be exactly 12 lowercase hex digits")
+    session = any(x is not None for x in (session_id, session_step, session_count, runner_efi))
+    if session:
+        if (session_id is None or NONCE_RE.fullmatch(session_id) is None or
+                type(session_step) is not int or type(session_count) is not int or
+                not 1 <= session_step <= session_count <= 20 or eject_efi is None or
+                (runner_efi is not None) != (session_step == 1)):
+            raise ImageError("Session requires 32-hex ID, step/count 1–20, eject/target, runner only on step 1")
     output = Path(output)
     if os.path.lexists(output):
         raise ImageError("Refusing to overwrite existing image")
@@ -98,6 +107,13 @@ def create_image(efi: Path, output: Path, nonce: str | None = None, *,
             raise ImageError("Eject helper lacks a PE/COFF executable signature")
         payloads["EJECT.EFI"] = helper
         payloads["TARGET.TXT"] = target_serial.encode("ascii") + b"\n"
+    if session:
+        payloads["SESSION.TXT"] = f"LABKVM-SESSION/1\nid={session_id}\nstep={session_step:02d}/{session_count:02d}\n".encode("ascii")
+        if runner_efi is not None:
+            runner = _regular(Path(runner_efi), MAX_EFI)
+            if not runner.startswith(b"MZ"):
+                raise ImageError("Runner lacks a PE/COFF executable signature")
+            payloads["RUN.EFI"] = runner
     with tempfile.TemporaryDirectory(prefix=".labkvm-image-", dir=output.parent) as td:
         d = Path(td)
         img = d / "disk.img"
@@ -121,6 +137,8 @@ def create_image(efi: Path, output: Path, nonce: str | None = None, *,
     if eject_efi is not None:
         result.update(eject_sha256=hashlib.sha256(payloads["EJECT.EFI"]).hexdigest(),
                       target_serial=target_serial)
+    if session:
+        result.update(session_id=session_id, session_step=session_step, session_count=session_count)
     return result
 
 

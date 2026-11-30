@@ -158,9 +158,16 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Evidence:** SOURCE: resident simulator-only EFI app, original USB handle reconnect, QMP medium replacement only after guest eject; two different image sizes and nonces. CI pending.
 - **Acceptance:** two verified reports, eject/insert/eject event order, no reset or USB-device removal. Simulator only; no HID or physical compatibility claim.
 
+### LK-M3C5 — Explicit resident EFI runner
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M3C4
+- **Evidence:** SOURCE: explicit first-image RUN.EFI, bounded 1–20 step session manifest, same interface/serial, exact sequential step and unique nonce, no replay; production logic tested with QEMU identity build. See [resident runner](docs/resident-runner.md).
+- **Acceptance:** 20 generations in one OVMF boot and negative wrong-step case; no USB removal or reset; actual board and host orchestration separate.
+
 ### LK-M3C — Same-session media change experiment
 - **Status:** Blocked on target evidence
-- **Depends on:** LK-M2B, LK-M3B, LK-M3C0, LK-M3C1, LK-M3C2, LK-M3C3, LK-M3C4
+- **Depends on:** LK-M2B, LK-M3B, LK-M3C0, LK-M3C1, LK-M3C2, LK-M3C3, LK-M3C4, LK-M3C5
 - **Acceptance:** compare media-only, targeted driver reconnect and full USB reconnect; 20 successive different nonce runs with no reboot; record host write/flush and HID availability. See hardware validation.
 
 ### LK-M4 — End-to-end UEFI orchestration

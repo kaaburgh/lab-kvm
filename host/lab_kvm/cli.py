@@ -31,6 +31,10 @@ def main(argv: list[str] | None = None) -> int:
     create.add_argument("--eject-efi", type=Path)
     create.add_argument("--target-serial")
     create.add_argument("--size-mib",type=int,choices=image.IMAGE_SIZES_MIB,default=64)
+    create.add_argument("--session-id")
+    create.add_argument("--session-step",type=int)
+    create.add_argument("--session-count",type=int)
+    create.add_argument("--runner-efi",type=Path)
     report = image_sub.add_parser("report")
     report.add_argument("--image", required=True, type=Path)
     report.add_argument("--nonce", required=True)
@@ -100,7 +104,9 @@ def main(argv: list[str] | None = None) -> int:
         elif a.command == "image":
             if a.image_command == "create":
                 result = image.create_image(a.efi, a.output, a.nonce,
-                                            eject_efi=a.eject_efi, target_serial=a.target_serial,size_mib=a.size_mib)
+                                            eject_efi=a.eject_efi, target_serial=a.target_serial,size_mib=a.size_mib,
+                                            session_id=a.session_id,session_step=a.session_step,
+                                            session_count=a.session_count,runner_efi=a.runner_efi)
             else:
                 result = image.read_report(a.image, a.nonce)
         else:
