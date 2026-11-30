@@ -14,6 +14,7 @@ typedef struct {
     FILE *stream;
     media_journal_store_fn journal_store;
     void *journal_ctx;
+    bool rw_prepared;
 } media_file;
 
 void media_file_init(media_file *f, uint64_t last_generation);
@@ -30,6 +31,8 @@ bool media_file_write(media_file *f, uint64_t generation, uint64_t offset,
 bool media_file_sync(media_file *f, uint64_t generation);
 /* RO detach only. RW needs a validated barrier from the USB owner. */
 bool media_file_detach(media_file *f, uint64_t generation);
+bool media_file_prepare_detach_rw(media_file *f, uint64_t generation, media_barrier barrier);
+bool media_file_finish_detach_rw(media_file *f, uint64_t generation);
 bool media_file_detach_rw(media_file *f, uint64_t generation, media_barrier barrier);
 /* Unexpected disconnect: quarantine RW; close stream, never clear dirty. */
 void media_file_disconnect(media_file *f);
