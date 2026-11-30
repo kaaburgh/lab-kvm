@@ -23,20 +23,20 @@ Record before/after plug port list. Enter ROM download mode using the documented
 ```sh
 PORT='/dev/cu.REPLACE_WITH_CONFIRMED_ROM_PORT'
 ESP="$WORK/venv/bin/esptool"
-"$ESP" --chip esp32s3 --port "$PORT" flash-id
-"$ESP" --chip esp32s3 --port "$PORT" get-security-info
+"$ESP" --chip esp32s3 --port "$PORT" --before no-reset --after no-reset --no-stub get-security-info
+"$ESP" --chip esp32s3 --port "$PORT" --before no-reset --after no-reset --no-stub flash-id
 ```
 
 Stop on any unexpected chip, flash size, security state, encryption, Secure Boot or restricted download mode; do not burn eFuses or change security. Only for confirmed readable unencrypted 16 MiB flash and two independent reads, with fresh paths:
 
 ```sh
 mkdir -m 700 "$WORK/backups"
-"$ESP" --chip esp32s3 --port "$PORT" read-flash 0x0 0x1000000 "$WORK/backups/bruce-a.bin"
-"$ESP" --chip esp32s3 --port "$PORT" read-flash 0x0 0x1000000 "$WORK/backups/bruce-b.bin"
+"$ESP" --chip esp32s3 --port "$PORT" --before no-reset --after no-reset read-flash 0x0 0x1000000 "$WORK/backups/bruce-a.bin"
+"$ESP" --chip esp32s3 --port "$PORT" --before no-reset --after no-reset read-flash 0x0 0x1000000 "$WORK/backups/bruce-b.bin"
 PYTHONPATH=host python3 -m lab_kvm backup-verify --first "$WORK/backups/bruce-a.bin" --second "$WORK/backups/bruce-b.bin" --size-mib 16
 ```
 
-Commands must succeed in order; if reset changes the ROM port, explicitly reselect and verify identity. The two-file check proves identical readable content, not successful independent acquisition or restore. Keep an additional secure copy offline. Do not post raw flash files, Wi-Fi credentials, tokens, private keys or NVS images. Return only non-secret revision, flash/security observations and the backup verification outcome. **Stop here until the power and recovery gates are reviewed.**
+Commands must succeed in order. The no-reset options deliberately avoid automatic return to the application. If a command cannot sync or the port changes, stop and manually re-enter ROM mode, reselect the port and recheck identity. Security-info uses the ROM loader, not the stub. See [Espressif reset modes](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/esptool/advanced-options.html). The two-file check proves identical readable content, not successful independent acquisition or restore. Keep an additional secure copy offline. Do not post raw flash files, Wi-Fi credentials, tokens, private keys or NVS images. Return only non-secret revision, flash/security observations and the backup verification outcome. **Stop here until the power and recovery gates are reviewed.**
 
 ## B. Offline preparation (no hardware writes)
 
@@ -55,11 +55,33 @@ PYTHONPATH=host python3 -m lab_kvm new-media-journal --new-device --output "$WOR
 PYTHONPATH=host python3 -m lab_kvm.flash_plan --directory "$WORK/managed" --commit "$CANDIDATE_SHA" --first "$WORK/backups/bruce-a.bin" --second "$WORK/backups/bruce-b.bin" --nvs "$WORK/private-device/nvs.bin" --journal "$WORK/private-device/media-nvs.bin" --initial-device
 ```
 
-The plan checks exact candidate, backups and bounded private NVS ranges, not their semantic contents, device identity, or approval. Initial journal only, never on a previously used/dirty device. Standalone layout differs from Bruce; rollback is a full-flash restore with the verified backup, not merely writing the old app. Before explicit install approval, verify the esptool version/ROM recovery path and actual image header settings. No erase-all, no eFuse writes, no automatic flash or restore. The expected five offsets are 0x0 (bootloader), 0x8000 (partition table), 0x9000 (private NVS), 0x10000 (application), 0x410000 (initial media journal); PHY partition 0xf000 is not an input. Record the reviewed write/readback procedure separately before executing it.
+The plan checks exact candidate, backups and bounded private NVS ranges, not their semantic contents, device identity, or approval. Initial journal only, never on a previously used/dirty device. Standalone layout differs from Bruce; rollback is a full-flash restore with the verified backup, not merely writing the old app. Before explicit install approval, verify the esptool version/ROM recovery path and actual image header settings. No erase-all, no eFuse writes, no automatic flash or restore. The expected five offsets are 0x0 (bootloader), 0x8000 (partition table), 0x9000 (private NVS), 0x10000 (application), 0x410000 (initial media journal); PHY partition 0xf000 is not an input. The review-only write/readback procedure below uses the built image headers without modification.
 
 Prepare an empty sacrificial FAT32 microSD card with a root LABKVM directory and sufficient free space (two copies per generation; e.g. 160 MiB for twenty 4 MiB generations, plus filesystem overhead). No personal card, no automatic formatting or cleanup. Do not remove while exported.
 
-## C. After separate explicit installation approval
+## C. Installation / rollback command review — do not execute in preflight
+
+Only after a separate operator approval, verified power, unencrypted readable 16 MiB flash, exact ROM device and independently reviewed recovery plan, verify the bootloader header with esptool image-info. Re-run the offline plan immediately before any write. The following explicit Bash argument array preserves paths with spaces and avoids generated shell commands. It must match all five offline plan ranges. These commands do not run automatically, and are not a claim that the hardware is ready.
+
+```bash
+FLASH_INPUTS=(
+  0x0      "$WORK/managed/bootloader/bootloader.bin"
+  0x8000   "$WORK/managed/partition_table/partition-table.bin"
+  0x9000   "$WORK/private-device/nvs.bin"
+  0x10000  "$WORK/managed/labkvm.bin"
+  0x410000 "$WORK/private-device/media-nvs.bin"
+)
+"$ESP" --chip esp32s3 --port "$PORT" --before no-reset --after no-reset write-flash \
+  --flash-mode keep --flash-freq keep --flash-size keep "${FLASH_INPUTS[@]}"
+"$ESP" --chip esp32s3 --port "$PORT" --before no-reset --after no-reset verify-flash \
+  --flash-mode keep --flash-freq keep --flash-size keep "${FLASH_INPUTS[@]}"
+```
+
+Check each result; do not boot until verification succeeds. Do not retry an uncertain write blindly or override safety errors. Keep the flash header settings unchanged as documented by [Espressif](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/esptool/flash-modes.html). No --force, no erase-all, no fuse changes. An interrupted or uncertain first install is a recovery incident, not permission to initialize the journal again.
+
+Rollback, only after separate recovery approval: re-enter ROM, verify device identity/security/flash size and original backup digest. Write the full verified backup at offset 0 with flash settings keep, verify that write, and independently read the full 16 MiB to a new private file before booting Bruce. Compare that readback with the original backup using backup-verify. A full restore is not yet demonstrated; do not declare it successful until byte equality and actual Bruce boot are both checked.
+
+## D. After separate explicit installation approval and verified install
 
 First use an ordinary OS with no image exported; verify USB keyboard/mouse/MSC interfaces, no unintended input, and that HTTPS status reports correct serial, boot ID, disarmed/ready and idle storage. The managed build does not support RO export; an actual RO medium test needs a separate opt-in build and separate flash approval. Do not export writable media to the normal OS during this initial check. The display is not initialized; black display is expected and not a failure signal by itself. UART logs are via GPIO43/44 with appropriate 3.3V serial hardware, not the native USB composite endpoint. Optional UART is not required for initial read-only preflight. If network is unavailable, inspect router DHCP and local USB evidence; no blind reflash.
 

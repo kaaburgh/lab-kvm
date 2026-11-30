@@ -1,9 +1,10 @@
 import hashlib
+import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
-from lab_kvm import flash_plan, bundle
+from lab_kvm import flash_plan, bundle, provision
 
 class FlashPlanTests(unittest.TestCase):
     def setUp(self):
@@ -33,3 +34,28 @@ class FlashPlanTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.plan(initial_device=True)
         self.journal.write_bytes(b"b"*0x6000);self.journal.chmod(0o644)
         with self.assertRaises(ValueError):self.plan(initial_device=True)
+
+@unittest.skipUnless(os.environ.get("LABKVM_TEST_PLAN")=="1","actual IDF artifact and NVS generator integration")
+class RealFlashPlanTests(unittest.TestCase):
+    def test_actual_managed_bundle_and_generated_nvs(self):
+        gen=Path(os.environ["IDF_PATH"])/"components/nvs_flash/nvs_partition_generator/nvs_partition_gen.py"
+        with tempfile.TemporaryDirectory(prefix="labkvm-plan-ci-") as td:
+            d=Path(td)
+            # Fake credentials and a synthetic nonblank flash fixture; not a
+            # device backup. Never print or upload these files.
+            private=d/"private"
+            provision.provision("LABKVM_CI_TEST","dummy-passphrase","127.0.0.1",private,gen)
+            journal=private/"media-nvs.bin"
+            provision.new_media_journal(journal,gen,new_device=True)
+            a,b=d/"a.bin",d/"b.bin"
+            for p in (a,b):
+                with p.open("xb") as f:
+                    for _ in range(16):f.write(b"\x01"*(1024*1024))
+                p.chmod(0o600)
+            result=flash_plan.plan(Path(os.environ["LABKVM_MANAGED_ARTIFACT"]),
+                                  os.environ["GITHUB_SHA"],a,b,private/"nvs.bin",journal,
+                                  initial_device=True)
+            self.assertEqual([x["offset"] for x in result["ranges"]],[0,0x8000,0x9000,0x10000,0x410000])
+            self.assertEqual(result["ranges"][2]["bytes"],0x6000)
+            self.assertFalse(result["hardware_approved"])
+            self.assertFalse(result["restore_verified"])
