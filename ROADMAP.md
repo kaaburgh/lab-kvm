@@ -137,9 +137,16 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Evidence:** SOURCE: optional EJECT.EFI and explicit target marker in offline FAT image, round-trip test and no autoexecution. See [UEFI eject](docs/uefi-eject.md).
 - **Acceptance:** reject unpaired or invalid identity, round-trip four files using real FAT, no startup.nsh or fallback boot image; physical execution separate.
 
+### LK-M3C2 — OVMF eject feasibility experiment
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M3C0, LK-M3C1
+- **Evidence:** SOURCE: QEMU removable SCSI disk and descriptor identity inspected; simulator-only probe loads real native helper after report, QMP and negative identity experiment in CI. See [UEFI eject](docs/uefi-eject.md).
+- **Acceptance:** actual OVMF driver teardown and successful BOT sync/eject; exact QMP tray event, actual nonce report, wrong identity has no eject; no physical claims.
+
 ### LK-M3C — Same-session media change experiment
 - **Status:** Blocked on target evidence
-- **Depends on:** LK-M2B, LK-M3B, LK-M3C0, LK-M3C1
+- **Depends on:** LK-M2B, LK-M3B, LK-M3C0, LK-M3C1, LK-M3C2
 - **Acceptance:** compare media-only, targeted driver reconnect and full USB reconnect; 20 successive different nonce runs with no reboot; record host write/flush and HID availability. See hardware validation.
 
 ### LK-M4 — End-to-end UEFI orchestration
