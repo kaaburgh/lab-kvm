@@ -36,8 +36,8 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 ### LK-M3A — Image lifecycle and media probe
 - **Status:** Partially implemented
 - **Priority:** Critical
-- **Slice budget:** 1/2; real FAT and EFI probe, then ownership state machine and fault tests.
-- **Evidence:** offline image tools, actual EFI report path and OVMF validation workflow committed; CI pending. See [UEFI report](docs/uefi-report.md).
+- **Slice budget:** 2/2; real FAT and EFI probe, then ownership state machine and fault tests.
+- **Evidence:** offline image tools, actual EFI report path and OVMF validation workflow committed; CI pending at initial authoring. See [UEFI report](docs/uefi-report.md). Pure C ownership model and fault tests added in slice 2; no journal, USB or SD backend. See [media state](docs/media-state.md).
 - **Depends on:** LK-M0
 - **Acceptance:** host-side FAT image tooling; exclusive ownership state machine, recovery/fault tests; minimal EFI probe writes and flushes nonce report; no actual target required for first slice.
 
