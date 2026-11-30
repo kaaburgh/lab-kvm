@@ -45,3 +45,12 @@ build/eject-sim.obj: eject.c efi_abi.h | build
 	$(CLANG) --target=x86_64-pc-windows-msvc -std=c11 -Os -ffreestanding -fno-builtin -fno-stack-protector -fshort-wchar -mno-red-zone -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -DLABKVM_QEMU_EJECT_TEST -c $< -o $@
 build/eject-sim.efi: build/eject-sim.obj
 	$(LLD_LINK) /subsystem:efi_application /entry:efi_main /nodefaultlib /machine:x64 /dynamicbase /fixed:no /out:$@ $<
+
+.PHONY: session-sim
+session-sim: build/session_sim.efi build/eject-return-sim.efi
+build/session_sim.o: session_sim.c | build
+	$(CC) $(CFLAGS) -c $< -o $@
+build/eject-return-sim.obj: eject.c efi_abi.h | build
+	$(CLANG) --target=x86_64-pc-windows-msvc -std=c11 -Os -ffreestanding -fno-builtin -fno-stack-protector -fshort-wchar -mno-red-zone -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -DLABKVM_QEMU_EJECT_TEST -DLABKVM_QEMU_EJECT_RETURN -c $< -o $@
+build/eject-return-sim.efi: build/eject-return-sim.obj
+	$(LLD_LINK) /subsystem:efi_application /entry:efi_main /nodefaultlib /machine:x64 /dynamicbase /fixed:no /out:$@ $<

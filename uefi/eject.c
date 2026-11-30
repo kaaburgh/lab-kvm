@@ -198,7 +198,7 @@ static lk_status handoff(lk_handle image,lk_system_table *st)
 lk_status LK_EFIAPI efi_main(lk_handle image,lk_system_table *st)
 {
     lk_status s=handoff(image,st);
-#ifdef LABKVM_QEMU_EJECT_TEST
+#if defined(LABKVM_QEMU_EJECT_TEST) && !defined(LABKVM_QEMU_EJECT_RETURN)
     /* QEMU isa-debug-exit, only in the non-distributed simulator binary. */
     uint32_t result=s==LK_SUCCESS?0x10:0x11;
     __asm__ volatile ("outl %0,%w1" : : "a"(result), "Nd"((uint16_t)0xf4));

@@ -16,11 +16,12 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gnu-efi mtools qemu-system-x86 ovmf clang lld
       - run: dpkg-query -W gnu-efi mtools qemu-system-x86 ovmf
       - run: make -C uefi
-      - run: make -C uefi eject test-eject eject-sim
+      - run: make -C uefi eject test-eject eject-sim session-sim
       - run: file uefi/build/eject.efi
       - run: PYTHONPATH=host LABKVM_TEST_FAT=1 python -m unittest discover -s tests -v
       - run: PYTHONPATH=host python tests/uefi_sim.py
       - run: PYTHONPATH=host python tests/uefi_eject_sim.py
+      - run: PYTHONPATH=host python tests/uefi_session_sim.py
       - uses: actions/upload-artifact@v4
         with:
           name: labkvm-uefi-probe
