@@ -184,6 +184,13 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Evidence:** SOURCE: exact explicit bounded 8.3 result files extracted from the same verified FAT snapshot; actual probe writes UEFI revision/firmware revision/block geometry before completion report; real OVMF extraction test. See [result artifacts](docs/result-artifacts.md).
 - **Acceptance:** actual nonempty result file matching nonce and virtual capacity; no wildcard/path/overwrite, missing result prevents step advance; physical end-to-end remains separate.
 
+### LK-M4C — Split submission, collection and endpoint binding
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M4A, LK-M4B
+- **Evidence:** SOURCE: explicit approved boot/serial, endpoint and CA binding, pinned eject helper, durable submitted/collecting phases, split submit/collect with no remote mutation replay; existing result extraction retained. See [host session](docs/host-session.md).
+- **Acceptance:** pending read-only collect can be repeated; lost export response cannot be collected or retried; exact returned generation and artifacts before advance; host tests and physical gate.
+
 ### LK-M4 — End-to-end UEFI orchestration
 - **Status:** Blocked (LK-M3C)
 - **Depends on:** LK-M3C, LK-M4A, LK-M4B

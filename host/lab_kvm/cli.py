@@ -70,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
         if op!="storage-export":transfer.add_argument("--transfer-timeout",type=float,default=300)
     sess=sub.add_parser("session",help="Explicit resident EFI session; no automatic HID input")
     sess_ops=sess.add_subparsers(dest="session_op",required=True)
-    for op in ("init","step","show"):
+    for op in ("init","step","submit","collect","show"):
         ss=sess_ops.add_parser(op)
         ss.add_argument("--dir",required=True,type=Path)
         if op!="show":
@@ -81,14 +81,20 @@ def main(argv: list[str] | None = None) -> int:
         if op=="init":
             ss.add_argument("--serial",required=True)
             ss.add_argument("--count",required=True,type=int)
-        if op=="step":
+            ss.add_argument("--approved",required=True,action="store_true")
+            ss.add_argument("--boot-id",required=True)
+            ss.add_argument("--first-generation",type=int)
+        if op in ("step","submit"):
             ss.add_argument("--efi",required=True,type=Path)
             ss.add_argument("--eject-efi",required=True,type=Path)
             ss.add_argument("--runner-efi",type=Path)
             ss.add_argument("--size-mib",type=int,choices=image.IMAGE_SIZES_MIB,default=4)
             ss.add_argument("--transfer-timeout",type=float,default=300)
-            ss.add_argument("--return-timeout",type=float,default=180)
+            if op=="step":ss.add_argument("--return-timeout",type=float,default=180)
             ss.add_argument("--result-file",action="append",default=[])
+        if op=="collect":
+            ss.add_argument("--transfer-timeout",type=float,default=300)
+            ss.add_argument("--wait",type=float,default=0)
     prov=sub.add_parser("provision",help="Local interactive generation of private NVS image (no flash)")
     prov.add_argument("--identity",required=True)
     prov.add_argument("--output-dir",required=True,type=Path)
@@ -106,7 +112,15 @@ def main(argv: list[str] | None = None) -> int:
             if a.session_op=="show":
                 result=session.show(a.dir)
             elif a.session_op=="init":
-                result=session.initialize(a.dir,a.url,a.ca,a.token_file,a.serial,a.count,a.timeout)
+                result=session.initialize(a.dir,a.url,a.ca,a.token_file,a.serial,a.count,a.timeout,
+                                          approved=a.approved,boot_id=a.boot_id,first_generation=a.first_generation)
+            elif a.session_op=="submit":
+                result=session.submit(a.dir,a.url,a.ca,a.token_file,a.efi,a.eject_efi,a.runner_efi,
+                                      size_mib=a.size_mib,timeout=a.timeout,transfer_timeout=a.transfer_timeout,
+                                      artifact_names=a.result_file)
+            elif a.session_op=="collect":
+                result=session.collect(a.dir,a.url,a.ca,a.token_file,timeout=a.timeout,
+                                       transfer_timeout=a.transfer_timeout,wait=a.wait)
             else:
                 result=session.step(a.dir,a.url,a.ca,a.token_file,a.efi,a.eject_efi,a.runner_efi,
                                     size_mib=a.size_mib,timeout=a.timeout,transfer_timeout=a.transfer_timeout,
