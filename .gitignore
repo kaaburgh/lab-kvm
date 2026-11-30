@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.venv/
+build/
+dist/
+*.egg-info/
+firmware/sdkconfig
+.env
+.env.*
+!.env.example
+artifacts/
+captures/
+backups/
+*.img
+*.bin
+*.efi
+*.pcap

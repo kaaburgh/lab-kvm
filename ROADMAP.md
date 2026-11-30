@@ -1,0 +1,54 @@
+# LabKVM live roadmap
+
+Initial baseline, 2026-11-30. Evidence labels: SOURCE, MOCK, BUILD, SIM, PHYSICAL. No physical validation yet.
+
+### LK-M0 — Architecture and source audit
+- **Status:** Completed (contract scope)
+- **Depends on:** none
+- **Evidence:** SOURCE, see [research](docs/research.md) and [architecture](docs/architecture.md).
+- **Acceptance:** select provisional stack and explicit hardware gates; unresolved license/board/media behavior remains in follow-ups.
+
+### LK-M1A — Host capture CLI
+- **Status:** Open
+- **Depends on:** LK-M0
+- **Acceptance:** device listing and one PNG via FFmpeg AVFoundation, explicit selector, timeout, atomic output, mock tests and Linux synthetic frame.
+
+### LK-M1B — Real capture baseline
+- **Status:** Blocked on target evidence
+- **Depends on:** LK-M1A
+- **Acceptance:** screenshots of BIOS and Shell, 20 captures, latency/failure log; no guessing about black/no-signal frames.
+
+### LK-M2A — Boot HID firmware
+- **Status:** Open
+- **Depends on:** LK-M0
+- **Acceptance:** pinned ESP-IDF/TinyUSB build, separate Boot keyboard descriptor, neutral report safety, authenticated network API, simulated protocol tests; target validation separate.
+
+### LK-M2B — Board and backup + HID hardware
+- **Status:** Blocked on target evidence
+- **Depends on:** LK-M2A
+- **Acceptance:** verified flash backup, revision/power path, BIOS F2/DEL, Shell typing, no stuck keys; both targets.
+
+### LK-M3A — Image lifecycle and media probe
+- **Status:** Open
+- **Depends on:** LK-M0
+- **Acceptance:** host-side FAT image tooling; exclusive ownership state machine, recovery/fault tests; minimal EFI probe writes and flushes nonce report; no actual target required for first slice.
+
+### LK-M3B — Composite USB / MSC implementation
+- **Status:** Blocked (LK-M2A)
+- **Depends on:** LK-M2A, LK-M3A
+- **Acceptance:** build and tests; removable LUN, no-medium state, generation tracking, bounded I/O; no auto-format.
+
+### LK-M3C — Same-session media change experiment
+- **Status:** Blocked on target evidence
+- **Depends on:** LK-M2B, LK-M3B
+- **Acceptance:** compare media-only, targeted driver reconnect and full USB reconnect; 20 successive different nonce runs with no reboot; record host write/flush and HID availability. See hardware validation.
+
+### LK-M4 — End-to-end UEFI orchestration
+- **Status:** Blocked (LK-M3C)
+- **Depends on:** LK-M1B, LK-M3C
+- **Acceptance:** agent invokes explicit EFI and obtains verified report; unique run ID, no blind replay; 20 consecutive iterations, failure recovery tests.
+
+### LK-M5 — UI and launcher
+- **Status:** Open
+- **Depends on:** LK-M0
+- **Acceptance:** investigate exact partition/bootloader compatibility first; implementation after M4. No flash until backup verified.
