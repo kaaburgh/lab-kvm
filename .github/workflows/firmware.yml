@@ -49,8 +49,8 @@ jobs:
           sha256sum firmware/build/labkvm.bin
           PYTHONPATH=host LABKVM_TEST_PROVISION=1 python -m unittest discover -s tests -p test_provision.py -v
           # Compile the explicit board path separately; default artifact stays inert.
-          idf.py -C firmware -B build-tembed -D IDF_TARGET=esp32s3 -D SDKCONFIG="$GITHUB_WORKSPACE/firmware/sdkconfig.tembed" -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.tembed-plus' build
-          grep -Fx 'CONFIG_LABKVM_TEMBED_PLUS_SD=y' firmware/sdkconfig.tembed
+          idf.py -C firmware -B build-tembed -D IDF_TARGET=esp32s3 -D SDKCONFIG="$GITHUB_WORKSPACE/firmware/sdkconfig.tembed" -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.tembed-managed' build
+          grep -Fx 'CONFIG_LABKVM_TEMBED_PLUS_MANAGED_SD=y' firmware/sdkconfig.tembed
           git diff --exit-code -- firmware/dependencies.lock
       - uses: actions/upload-artifact@v4
         with:

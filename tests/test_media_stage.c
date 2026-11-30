@@ -23,6 +23,7 @@ int main(void)
     assert(media_stage_finish(&s));
     assert(media_sha256_file(s.input_path,512,hash)&&!memcmp(hash,expected,32));
     FILE *out=media_stage_open_output(&s);assert(out);
+    assert(!media_stage_open_output(&s));
     assert(fputc(42,out)!=EOF&&fclose(out)==0);
     assert(media_sha256_file(s.input_path,512,hash)&&!memcmp(hash,expected,32));
     assert(media_sha256_file(s.output_path,512,hash)&&memcmp(hash,expected,32));

@@ -15,7 +15,7 @@ typedef struct {
     char input_path[LABKVM_STAGE_PATH_BYTES],output_path[LABKVM_STAGE_PATH_BYTES];
     uint32_t generation,size,written;
     uint8_t expected[32];
-    bool complete,failed;
+    bool complete,failed,consumed;
 } media_stage;
 
 bool media_stage_paths(const char *dir,uint32_t generation,char input[LABKVM_STAGE_PATH_BYTES],
@@ -25,6 +25,6 @@ bool media_stage_begin(media_stage *s,const char *dir,uint32_t generation,
 bool media_stage_append(media_stage *s,const void *bytes,uint32_t size);
 bool media_stage_finish(media_stage *s);
 void media_stage_abort(media_stage *s);
-FILE *media_stage_open_output(const media_stage *s);
+FILE *media_stage_open_output(media_stage *s);
 bool media_sha256_file(const char *path,uint32_t size,uint8_t digest[32]);
 #endif

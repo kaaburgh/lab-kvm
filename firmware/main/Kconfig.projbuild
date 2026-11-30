@@ -8,4 +8,12 @@ menu "LabKVM development board"
             sacrificial FAT microSD and no optional external nRF24 module.
             Exports LABKVM/IN.IMG as a 64 MiB read-only LUN at boot.
             Does not format the card or touch the peripheral power GPIO.
+    config LABKVM_TEMBED_PLUS_MANAGED_SD
+        bool "Enable experimental managed SPI SD image lifecycle"
+        default n
+        depends on !LABKVM_TEMBED_PLUS_SD
+        help
+            Requires verified board and power/recovery checks, sacrificial
+            card with LABKVM directory and a separately initialized media_nvs.
+            No automatic boot image export. Default firmware remains disabled.
 endmenu

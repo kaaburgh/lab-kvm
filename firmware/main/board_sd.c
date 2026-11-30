@@ -29,7 +29,7 @@ static esp_err_t select_high(gpio_num_t pin)
     return gpio_config(&c);
 }
 
-esp_err_t board_sd_attach_boot_image(void)
+static esp_err_t mount_card(void)
 {
     if (bus_initialized || card) return ESP_ERR_INVALID_STATE;
     /* Board reference explicitly calls for inactive CS high. External
@@ -53,8 +53,27 @@ esp_err_t board_sd_attach_boot_image(void)
                                       .max_files = 2,
                                       .allocation_unit_size = 0};
     e = esp_vfs_fat_sdspi_mount(MOUNT_PATH, &host, &dev, &mount, &card);
-    if (e != ESP_OK) goto free_bus;
+    if (e != ESP_OK) {
+        if(spi_bus_free(host.slot)==ESP_OK)bus_initialized=false;
+        return e;
+    }
+    return ESP_OK;
+}
 
+esp_err_t board_sd_mount_managed(void)
+{
+    esp_err_t e=mount_card();
+    if(e!=ESP_OK)return e;
+    struct stat st;
+    if(stat(LABKVM_SD_DIRECTORY,&st)||!S_ISDIR(st.st_mode))
+        return ESP_ERR_INVALID_STATE; // no auto-creation/format
+    return ESP_OK;
+}
+
+esp_err_t board_sd_attach_boot_image(void)
+{
+    esp_err_t e=mount_card();
+    if(e!=ESP_OK)return e;
     struct stat st;
     if (stat(IMAGE_PATH, &st) || !S_ISREG(st.st_mode) || st.st_size != 64L*1024*1024) {
         e = ESP_ERR_INVALID_SIZE;
@@ -76,7 +95,7 @@ unmount:
         return e;
     }
     card = NULL;
-free_bus:
+    sdmmc_host_t host = SDSPI_HOST_DEFAULT();
     if (spi_bus_free(host.slot) == ESP_OK) bus_initialized = false;
     else ESP_LOGE(TAG, "SPI cleanup failed; leave bus reserved until reset");
     return e;

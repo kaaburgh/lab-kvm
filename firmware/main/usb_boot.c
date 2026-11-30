@@ -4,6 +4,7 @@
 #include "key_engine.h"
 #include "control.h"
 #include "msc_media.h"
+#include "storage_service.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
@@ -226,7 +227,7 @@ bool control_get_status(control_status *out)
 bool control_arm(uint32_t duration,uint32_t *id)
 {
     if(xSemaphoreTake(control_lock,pdMS_TO_TICKS(50))!=pdTRUE)return false;
-    bool ok=!atomic_load(&force_disarm)&&!atomic_load(&protocol_changed)&&
+    bool ok=storage_control_allowed()&&!atomic_load(&force_disarm)&&!atomic_load(&protocol_changed)&&
         lease_counter<UINT32_MAX&&key_arm(&engine,(uint64_t)(esp_timer_get_time()/1000),duration);
     if(ok){*id=++lease_counter;last_seq=0;engine.result=KEY_NO_RESULT;}
     xSemaphoreGive(control_lock);return ok;

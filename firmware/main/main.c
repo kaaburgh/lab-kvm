@@ -6,6 +6,13 @@
 #include "net_control.h"
 #include "board_sd.h"
 #include "sdkconfig.h"
+#include "storage_service.h"
+#include "control.h"
+#include "esp_timer.h"
+#include "tusb.h"
+#if CONFIG_LABKVM_TEMBED_PLUS_MANAGED_SD
+static media_journal journal;
+#endif
 
 void app_main(void)
 {
@@ -14,11 +21,25 @@ void app_main(void)
     esp_err_t sd=board_sd_attach_boot_image();
     if(sd!=ESP_OK) ESP_LOGW("labkvm","SD image unavailable (%s); MSC stays empty",esp_err_to_name(sd));
 #endif
+#if CONFIG_LABKVM_TEMBED_PLUS_MANAGED_SD
+    esp_err_t j=media_journal_open(&journal);
+    if(j==ESP_OK&&!journal.dirty&&journal.healthy){
+        esp_err_t sd=board_sd_mount_managed();
+        if(sd==ESP_OK)(void)storage_init(LABKVM_SD_DIRECTORY,&journal);
+        else ESP_LOGW("labkvm","Managed SD unavailable (%s)",esp_err_to_name(sd));
+    }else{
+        (void)storage_init(LABKVM_SD_DIRECTORY,&journal);
+        ESP_LOGW("labkvm","Media journal unavailable or dirty; quarantine");
+    }
+#endif
     ESP_ERROR_CHECK(labkvm_usb_boot_init());
     esp_err_t net=labkvm_net_start();
     if(net!=ESP_OK) ESP_LOGW("labkvm","Network disabled (%s)",esp_err_to_name(net));
     for (;;) {
         labkvm_usb_boot_poll();
+        control_status s;
+        bool neutral=control_get_status(&s)&&!s.armed&&s.phase==KEY_IDLE;
+        storage_poll(tud_ready(),neutral,(uint64_t)(esp_timer_get_time()/1000));
         vTaskDelay(1);
     }
 }

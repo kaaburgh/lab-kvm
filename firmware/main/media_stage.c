@@ -123,9 +123,10 @@ bool media_stage_finish(media_stage *s)
     s->complete=true;return true;
 }
 
-FILE *media_stage_open_output(const media_stage *s)
+FILE *media_stage_open_output(media_stage *s)
 {
-    if(!s->complete||s->failed||s->input||s->output)return NULL;
+    if(!s->complete||s->failed||s->consumed||s->input||s->output)return NULL;
+    s->consumed=true;
     FILE *f=fopen(s->output_path,"r+b");
     if(!f)return NULL;
     struct stat st;
