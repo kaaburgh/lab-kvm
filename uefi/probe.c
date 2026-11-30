@@ -85,7 +85,9 @@ EFI_STATUS efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st)
     Print(L"LabKVM probe: %r\r\n", s);
 #ifdef LABKVM_SIM_SHUTDOWN
     // CI-only variant: terminate the simulator after closing/flushing the image.
-    uefi_call_wrapper(RT->ResetSystem, 4, EfiResetShutdown, s, 0, NULL);
+    if (!EFI_ERROR(s)) uefi_call_wrapper(RT->ResetSystem, 4, EfiResetShutdown, s, 0, NULL);
+    // On failure do not report a clean simulator exit; test harness times out.
+    if (EFI_ERROR(s)) for (;;) uefi_call_wrapper(BS->Stall, 1, 1000000);
 #endif
     return s;
 }

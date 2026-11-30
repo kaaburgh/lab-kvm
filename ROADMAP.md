@@ -37,7 +37,7 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Status:** Partially implemented
 - **Priority:** Critical
 - **Slice budget:** 1/2; real FAT and EFI probe, then ownership state machine and fault tests.
-- **Evidence:** offline image tools, actual EFI report path and OVMF validation workflow committed; CI pending. See [UEFI report](docs/uefi-report.md).
+- **Evidence:** SIM: [CI 46457165258](https://github.com/kaaburgh/lab-kvm/actions/runs/46457165258) built probe and verified two distinct nonce reports from independent OVMF USB-storage boots. Follow-up tightens simulator shutdown to require successful flush. See [UEFI report](docs/uefi-report.md).
 - **Depends on:** LK-M0
 - **Acceptance:** host-side FAT image tooling; exclusive ownership state machine, recovery/fault tests; minimal EFI probe writes and flushes nonce report; no actual target required for first slice.
 

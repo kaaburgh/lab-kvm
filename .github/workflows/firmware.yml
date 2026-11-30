@@ -23,6 +23,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build development firmware
         run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           source /opt/esp/idf/export.sh
           idf.py --version
           idf.py -C firmware set-target esp32s3
