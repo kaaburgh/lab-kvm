@@ -9,9 +9,9 @@ Initial baseline, 2026-11-30. Evidence labels: SOURCE, MOCK, BUILD, SIM, PHYSICA
 - **Acceptance:** select provisional stack and explicit hardware gates; unresolved license/board/media behavior remains in follow-ups.
 
 ### LK-M1A — Host capture CLI
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Depends on:** LK-M0
-- **Evidence:** implementation and tests committed; CI results pending at authoring. See [host capture](docs/host-capture.md).
+- **Evidence:** MOCK/BUILD: [CI run 46440912053](https://github.com/kaaburgh/lab-kvm/actions/runs/46440912053) passed all four macOS/Linux Python matrix jobs and Linux real synthetic FFmpeg frame; physical AVFoundation/HDMI verification remains LK-M1B. See [host capture](docs/host-capture.md).
 - **Acceptance:** device listing and one PNG via FFmpeg AVFoundation, explicit selector, timeout, atomic output, mock tests and Linux synthetic frame.
 
 ### LK-M1B — Real capture baseline
