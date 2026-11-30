@@ -25,7 +25,7 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Priority:** Critical
 - **Depends on:** LK-M0
 - **Slice budget:** 2/3; neutral boot keyboard build, bounded key engine, then authenticated Wi-Fi control.
-- **Evidence:** BUILD: [CI 46442030696](https://github.com/kaaburgh/lab-kvm/actions/runs/46442030696) passed descriptor test and ESP32-S3 build; dependency lock recovered from build log; see [firmware development](docs/firmware-development.md). Key engine integrated with neutral-only polling; host C fault tests added, validation pending. See [key engine](docs/key-engine.md). No externally reachable nonzero report or network yet.
+- **Evidence:** BUILD: [CI 46442030696](https://github.com/kaaburgh/lab-kvm/actions/runs/46442030696) passed descriptor test and ESP32-S3 build; dependency lock recovered from build log; see [firmware development](docs/firmware-development.md). BUILD/MOCK: [CI 46458092080](https://github.com/kaaburgh/lab-kvm/actions/runs/46458092080) passed descriptor, ownership and key engine tests and ESP32-S3 build. Key engine integrated with neutral-only polling. See [key engine](docs/key-engine.md). No externally reachable nonzero report or network yet.
 - **Acceptance:** pinned ESP-IDF/TinyUSB build, separate Boot keyboard descriptor, neutral report safety, authenticated network API, simulated protocol tests; target validation separate.
 
 ### LK-M2B — Board and backup + HID hardware
@@ -34,10 +34,10 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Acceptance:** verified flash backup, revision/power path, BIOS F2/DEL, Shell typing, no stuck keys; both targets.
 
 ### LK-M3A — Image lifecycle and media probe
-- **Status:** Partially implemented
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Slice budget:** 2/2; real FAT and EFI probe, then ownership state machine and fault tests.
-- **Evidence:** SIM: [CI 46457165258](https://github.com/kaaburgh/lab-kvm/actions/runs/46457165258) verified two nonce reports via independent OVMF USB-storage boots. Follow-up tightens simulator shutdown to require successful flush. See [UEFI report](docs/uefi-report.md). Pure C ownership model and fault tests added in slice 2; no journal, USB or SD backend. See [media state](docs/media-state.md).
+- **Evidence:** SIM: [CI 46457165258](https://github.com/kaaburgh/lab-kvm/actions/runs/46457165258) verified two nonce reports via independent OVMF USB-storage boots. Follow-up tightens simulator shutdown to require successful flush. See [UEFI report](docs/uefi-report.md). SIM: [CI 46457716215](https://github.com/kaaburgh/lab-kvm/actions/runs/46457716215) also passed the stricter probe shutdown test. BUILD/MOCK: [CI 46457716068](https://github.com/kaaburgh/lab-kvm/actions/runs/46457716068) passed the compiled C ownership/fault tests and firmware build; no journal, USB or SD backend. See [media state](docs/media-state.md).
 - **Depends on:** LK-M0
 - **Acceptance:** host-side FAT image tooling; exclusive ownership state machine, recovery/fault tests; minimal EFI probe writes and flushes nonce report; no actual target required for first slice.
 
