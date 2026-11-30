@@ -3,6 +3,7 @@
 #include "usb_descriptor.h"
 #include "key_engine.h"
 #include "control.h"
+#include "msc_media.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
@@ -162,7 +163,7 @@ static bool emit_report(void *ctx, uint8_t modifier, uint8_t key)
 }
 
 void tud_mount_cb(void) { atomic_store(&protocol_changed, true); }
-void tud_umount_cb(void) { atomic_store(&protocol_changed, true); }
+void tud_umount_cb(void) { atomic_store(&protocol_changed, true); msc_media_disconnect(); }
 void tud_suspend_cb(bool remote_wakeup_en)
 {
     (void)remote_wakeup_en;

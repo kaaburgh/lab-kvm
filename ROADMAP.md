@@ -21,11 +21,11 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Acceptance:** screenshots of BIOS and Shell, 20 captures, latency/failure log; no guessing about black/no-signal frames.
 
 ### LK-M2A — Boot HID firmware
-- **Status:** Partially implemented
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M0
 - **Slice budget:** 4/4; neutral boot keyboard, bounded key engine, HTTPS control, provisioning and protocol integration validation. Split final slice because credentials/partition provisioning and replay/security tests need separate review.
-- **Evidence:** BUILD: [CI 46442030696](https://github.com/kaaburgh/lab-kvm/actions/runs/46442030696) passed descriptor test and ESP32-S3 build; dependency lock recovered from build log; see [firmware development](docs/firmware-development.md). BUILD/MOCK: [CI 46458092080](https://github.com/kaaburgh/lab-kvm/actions/runs/46458092080) passed descriptor, ownership and key engine tests and ESP32-S3 build. Key engine integrated with neutral-only polling. See [key engine](docs/key-engine.md). HTTPS control implementation, host client, local provisioning and real TLS/NVS integration tests added; CI and provisioned hardware pending. See [network control](docs/network-control.md).
+- **Evidence:** BUILD: [CI 46442030696](https://github.com/kaaburgh/lab-kvm/actions/runs/46442030696) passed descriptor test and ESP32-S3 build; dependency lock recovered from build log; see [firmware development](docs/firmware-development.md). BUILD/MOCK: [CI 46458092080](https://github.com/kaaburgh/lab-kvm/actions/runs/46458092080) passed descriptor, ownership and key engine tests and ESP32-S3 build. Key engine integrated with neutral-only polling. See [key engine](docs/key-engine.md). BUILD/MOCK: [CI 46461135912](https://github.com/kaaburgh/lab-kvm/actions/runs/46461135912) passed firmware build and real local TLS/NVS integration; provisioned hardware pending. See [network control](docs/network-control.md).
 - **Acceptance:** pinned ESP-IDF/TinyUSB build, separate Boot keyboard descriptor, neutral report safety, authenticated network API, simulated protocol tests; target validation separate.
 
 ### LK-M2B — Board and backup + HID hardware
@@ -49,15 +49,22 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Acceptance:** native stack build, descriptor checks, no storage access while medium absent; physical enumeration tracked separately.
 
 ### LK-M3B1 — File-backed read-only media foundation
-- **Status:** Partially implemented
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3A, LK-M3B0
-- **Evidence:** SOURCE: C stream backend and host real-file test added; CI pending. See [file backend](docs/file-backend.md).
+- **Evidence:** BUILD/MOCK: [CI 46461657849](https://github.com/kaaburgh/lab-kvm/actions/runs/46461657849) passed real-file tests and ESP32-S3 build. See [file backend](docs/file-backend.md).
 - **Acceptance:** generation-scoped bounded reads, no write API, close-before-local ownership, fault quarantine, host test and firmware build. SD/MSC integration separate.
 
+### LK-M3B2 — Read-only MSC callback integration
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M3B1, LK-M3B0
+- **Evidence:** SOURCE: actual TinyUSB callbacks connected to file backend; host callback tests with two real temporary files. See [MSC read-only](docs/msc-readonly.md).
+- **Acceptance:** no-medium, capacity, bounded reads, write rejection, eject prevention, generation change, disconnect; host tests and firmware build.
+
 ### LK-M3B — Composite USB / MSC implementation
-- **Status:** Blocked (LK-M2A)
-- **Depends on:** LK-M2A, LK-M3A, LK-M3B0, LK-M3B1
+- **Status:** Blocked (LK-M3B2)
+- **Depends on:** LK-M2A, LK-M3A, LK-M3B0, LK-M3B1, LK-M3B2
 - **Acceptance:** build and tests; removable LUN, no-medium state, generation tracking, bounded I/O; no auto-format.
 
 ### LK-M3C — Same-session media change experiment
