@@ -17,3 +17,6 @@ backups/
 *.pcap
 firmware/managed_components/
 firmware/sdkconfig.old
+provisioning/
+*.pem
+token.txt

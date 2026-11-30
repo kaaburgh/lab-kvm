@@ -7,6 +7,7 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_random.h"
+#include "esp_timer.h"
 #include "esp_wifi.h"
 #include "nvs.h"
 #include "nvs_flash.h"
@@ -59,13 +60,16 @@ static cJSON *read_object(httpd_req_t *r)
     size_t len=r->content_len;
     if (!len || len>=sizeof(buf)) return NULL;
     size_t received=0;
+    int64_t deadline=esp_timer_get_time()+5000000;
     while(received<len){
+        if(esp_timer_get_time()>=deadline)return NULL;
         int n=httpd_req_recv(r,buf+received,len-received);
         if(n<=0) return NULL;
         received+=(size_t)n;
     }
     if(memchr(buf,0,len)) return NULL;
     buf[len]=0;
+    if(strstr(buf,"\\u0000")) return NULL;
     cJSON *j=cJSON_ParseWithLengthOpts(buf,len+1,NULL,true);
     if(!cJSON_IsObject(j)){cJSON_Delete(j);return NULL;}
     return j;
@@ -213,11 +217,7 @@ esp_err_t labkvm_net_start(void)
     nvs_close(n);
     if(e!=ESP_OK)return e;
     if(!lower_hex(token,64)||strlen(pass)<8||strlen(pass)>63)return ESP_ERR_INVALID_ARG;
-    uint8_t random[16];
-    esp_fill_random(random,sizeof(random)); // boot epoch, not authentication secret
-    for(unsigned i=0;i<sizeof(random);++i)snprintf(boot_id+2*i,3,"%02x",(unsigned)random[i]);
-
-    ESP_ERROR_CHECK_WITHOUT_ABORT(e=esp_netif_init()); if(e!=ESP_OK)return e;
+    e=esp_netif_init();if(e!=ESP_OK)return e;
     e=esp_event_loop_create_default();if(e!=ESP_OK)return e;
     if(!esp_netif_create_default_wifi_sta())return ESP_FAIL;
     wifi_init_config_t wifi_init=WIFI_INIT_CONFIG_DEFAULT();
@@ -234,12 +234,16 @@ esp_err_t labkvm_net_start(void)
     e=esp_event_handler_register(WIFI_EVENT,ESP_EVENT_ANY_ID,wifi_event,NULL);if(e!=ESP_OK)return e;
     e=esp_event_handler_register(IP_EVENT,ESP_EVENT_ANY_ID,wifi_event,NULL);if(e!=ESP_OK)return e;
 
+    e=esp_wifi_start();if(e!=ESP_OK)return e;
+    uint8_t random[16];
+    esp_fill_random(random,sizeof(random)); // Wi-Fi radio entropy enabled
+    for(unsigned i=0;i<sizeof(random);++i)snprintf(boot_id+2*i,3,"%02x",(unsigned)random[i]);
     httpd_ssl_config_t ssl=HTTPD_SSL_CONFIG_DEFAULT();
     ssl.servercert=(const uint8_t*)cert;ssl.servercert_len=strlen(cert)+1;
     ssl.prvtkey_pem=(const uint8_t*)key_pem;ssl.prvtkey_len=strlen(key_pem)+1;
     ssl.httpd.max_open_sockets=3;ssl.httpd.lru_purge_enable=true;
     ssl.httpd.recv_wait_timeout=3;ssl.httpd.send_wait_timeout=3;
-    e=httpd_ssl_start(&server,&ssl);if(e!=ESP_OK)return e;
+    e=httpd_ssl_start(&server,&ssl);if(e!=ESP_OK){esp_wifi_stop();return e;}
     const httpd_uri_t uris[]={
         {.uri="/v1/status",.method=HTTP_GET,.handler=status_handler},
         {.uri="/v1/arm",.method=HTTP_POST,.handler=arm_handler},
@@ -248,9 +252,7 @@ esp_err_t labkvm_net_start(void)
     };
     for(unsigned i=0;i<sizeof(uris)/sizeof(uris[0]);++i){
         e=httpd_register_uri_handler(server,&uris[i]);
-        if(e!=ESP_OK){httpd_ssl_stop(server);server=NULL;return e;}
+        if(e!=ESP_OK){httpd_ssl_stop(server);server=NULL;esp_wifi_stop();return e;}
     }
-    e=esp_wifi_start();
-    if(e!=ESP_OK){httpd_ssl_stop(server);server=NULL;}
-    return e;
+    return ESP_OK;
 }
