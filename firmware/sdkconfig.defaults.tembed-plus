@@ -1,0 +1,2 @@
+# Explicit experimental hardware build; not the default artifact.
+CONFIG_LABKVM_TEMBED_PLUS_SD=y

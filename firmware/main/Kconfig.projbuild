@@ -1,0 +1,11 @@
+menu "LabKVM development board"
+    config LABKVM_TEMBED_PLUS_SD
+        bool "Enable experimental T-Embed Plus SPI SD boot image"
+        default n
+        help
+            Enable only after verifying exact board revision, recovery,
+            USB power path and battery charger configuration, using a
+            sacrificial FAT microSD and no optional external nRF24 module.
+            Exports LABKVM/IN.IMG as a 64 MiB read-only LUN at boot.
+            Does not format the card or touch the peripheral power GPIO.
+endmenu

@@ -20,3 +20,6 @@ firmware/sdkconfig.old
 provisioning/
 *.pem
 token.txt
+
+firmware/build-tembed/
+firmware/sdkconfig.tembed*
