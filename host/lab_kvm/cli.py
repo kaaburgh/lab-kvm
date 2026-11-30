@@ -38,6 +38,8 @@ def main(argv: list[str] | None = None) -> int:
     report = image_sub.add_parser("report")
     report.add_argument("--image", required=True, type=Path)
     report.add_argument("--nonce", required=True)
+    report.add_argument("--extract",action="append",default=[])
+    report.add_argument("--artifact-dir",type=Path)
     ctl = sub.add_parser("control", help="Authenticated HTTPS control (explicit operator-selected device)")
     ctl.add_argument("--url", required=True)
     ctl.add_argument("--ca", required=True, type=Path)
@@ -86,6 +88,7 @@ def main(argv: list[str] | None = None) -> int:
             ss.add_argument("--size-mib",type=int,choices=image.IMAGE_SIZES_MIB,default=4)
             ss.add_argument("--transfer-timeout",type=float,default=300)
             ss.add_argument("--return-timeout",type=float,default=180)
+            ss.add_argument("--result-file",action="append",default=[])
     prov=sub.add_parser("provision",help="Local interactive generation of private NVS image (no flash)")
     prov.add_argument("--identity",required=True)
     prov.add_argument("--output-dir",required=True,type=Path)
@@ -107,7 +110,8 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 result=session.step(a.dir,a.url,a.ca,a.token_file,a.efi,a.eject_efi,a.runner_efi,
                                     size_mib=a.size_mib,timeout=a.timeout,transfer_timeout=a.transfer_timeout,
-                                    return_timeout=a.return_timeout,notify=lambda m:print(m,file=sys.stderr,flush=True))
+                                    return_timeout=a.return_timeout,notify=lambda m:print(m,file=sys.stderr,flush=True),
+                                    artifact_names=a.result_file)
         elif a.command == "provision":
             result=provision.interactive(a.identity,a.output_dir,a.nvs_generator,a.openssl)
         elif a.command == "new-media-journal":
@@ -137,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
                                             session_id=a.session_id,session_step=a.session_step,
                                             session_count=a.session_count,runner_efi=a.runner_efi)
             else:
-                result = image.read_report(a.image, a.nonce)
+                result = image.read_report(a.image, a.nonce,artifact_names=a.extract,artifact_dir=a.artifact_dir)
         else:
             result = capture.screenshot(a.device, a.output, index=a.index,
                                         size=a.size, fps=a.fps, timeout=a.timeout)

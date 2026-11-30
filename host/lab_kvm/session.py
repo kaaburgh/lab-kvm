@@ -129,8 +129,9 @@ def show(path: Path):
 
 def step(path: Path,url,ca,token_file,efi: Path,eject_efi: Path,runner_efi: Path|None,
          *,size_mib=4,timeout=5,transfer_timeout=300,return_timeout=180,
-         notify=None):
+         notify=None,artifact_names=()):
     path=Path(path)
+    names=image.validate_artifact_names(artifact_names)
     if not 0<return_timeout<=900 or not 0<timeout<=30 or not 0<transfer_timeout<=300:
         raise SessionError("Invalid timeout")
     with _locked(path):
@@ -146,6 +147,9 @@ def step(path: Path,url,ca,token_file,efi: Path,eject_efi: Path,runner_efi: Path
         nonce=secrets.token_hex(16)
         source=path/f"input-{n:02d}.img"
         result=path/f"output-{n:02d}.img"
+        artifact_dir=path/f"artifacts-{n:02d}"
+        if names and os.path.lexists(artifact_dir):
+            raise SessionError("Refusing to overwrite artifact directory")
         if os.path.lexists(result):
             raise SessionError("Refusing to overwrite returned image")
         created=image.create_image(efi,source,nonce,eject_efi=eject_efi,target_serial=serial,
@@ -156,7 +160,8 @@ def step(path: Path,url,ca,token_file,efi: Path,eject_efi: Path,runner_efi: Path
         # Any crash, timeout or failed proof leaves this state in place.
         state["phase"]="inflight"
         state["active"]={"step":n,"generation":g,"nonce":nonce,"bytes":size,
-                         "input_sha256":created["sha256"],"input":source.name,"output":result.name}
+                         "input_sha256":created["sha256"],"input":source.name,"output":result.name,
+                         "requested_artifacts":list(names)}
         _save(path,state)
         uploaded=storage.upload(url,ca,token_file,boot,g,source,transfer_timeout)
         if (uploaded.get("generation"),uploaded.get("bytes"),uploaded.get("sha256"),uploaded.get("storage"))!=(g,size,created["sha256"],"staged"):
@@ -188,13 +193,15 @@ def step(path: Path,url,ca,token_file,efi: Path,eject_efi: Path,runner_efi: Path
                 announced=True
             time.sleep(min(0.5,max(0,deadline-time.monotonic())))
         received=storage.download(url,ca,token_file,boot,g,result,transfer_timeout,expected_bytes=size)
-        report=image.read_report(result,nonce)
+        report=(image.read_report(result,nonce,artifact_names=names,artifact_dir=artifact_dir)
+                if names else image.read_report(result,nonce))
         if (received.get("generation"),received.get("bytes"),received.get("sha256"))!=(g,size,report.get("image_sha256")):
             raise SessionError("Returned image digest mismatch")
         if report.get("nonce")!=nonce or report.get("status")!="ok":
             raise SessionError("Report identity/status mismatch")
         # No next generation until the returned report itself is verified.
         receipt={**state["active"],"output_sha256":received["sha256"],"report_sha256":report["report_sha256"]}
+        if names:receipt["artifacts"]=report["artifacts"]
         state["receipts"].append(receipt)
         state.pop("active")
         state["baseline_storage"]=g;state["baseline_media"]=g

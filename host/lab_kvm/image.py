@@ -21,6 +21,10 @@ NONCE_RE = re.compile(r"[0-9a-f]{32}")
 SERIAL_RE = re.compile(r"[0-9a-f]{12}")
 REPORT_PREFIX = b"LABKVM-PROBE/1\nnonce="
 MAX_EFI = 16 * 1024 * 1024
+ARTIFACT_RE = re.compile(r"[A-Z0-9][A-Z0-9_-]{0,7}\.[A-Z0-9]{1,3}")
+RESERVED_NAMES = {"PROBE.EFI","EJECT.EFI","RUN.EFI","REPORT.TXT","NONCE.TXT","TARGET.TXT","SESSION.TXT"}
+MAX_ARTIFACT = 8 * 1024 * 1024
+MAX_ARTIFACT_TOTAL = 32 * 1024 * 1024
 
 
 class ImageError(RuntimeError):
@@ -55,12 +59,12 @@ def _tool(args: list[str], cwd: Path) -> None:
         raise ImageError(f"{args[0]} failed: {p.stderr[-1200:].decode(errors='replace')}")
 
 
-def _regular(path: Path, limit: int, exact_size: int | None = None) -> bytes:
+def _regular(path: Path, limit: int, exact_size: int | None = None, *, allow_empty=False) -> bytes:
     # No symlinks, device nodes or named pipes; bounded snapshot of local input.
     fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
     with os.fdopen(fd, "rb") as f:
         meta = os.fstat(f.fileno())
-        if not stat.S_ISREG(meta.st_mode) or not 0 < meta.st_size <= limit:
+        if not stat.S_ISREG(meta.st_mode) or not (0 if allow_empty else 1) <= meta.st_size <= limit:
             raise ImageError("Expected bounded regular file")
         if exact_size is not None and meta.st_size != exact_size:
             raise ImageError("Unexpected image size")
@@ -142,9 +146,47 @@ def create_image(efi: Path, output: Path, nonce: str | None = None, *,
     return result
 
 
-def read_report(image: Path, nonce: str) -> dict:
+def validate_artifact_names(names) -> tuple[str,...]:
+    names=tuple(names)
+    if len(names)>16 or any(not isinstance(n,str) or not ARTIFACT_RE.fullmatch(n) or
+                            n in RESERVED_NAMES or n.endswith((".EFI",".NSH")) for n in names):
+        raise ImageError("Require up to 16 explicit uppercase FAT 8.3 result filenames, no executables or control files")
+    if len(set(names))!=len(names):
+        raise ImageError("Duplicate artifact name")
+    return names
+
+
+def _publish_artifacts(out: Path, files: dict[str,bytes]) -> list[dict]:
+    # Only after all source files are read, verified and bounded.
+    out.mkdir(mode=0o700,parents=False,exist_ok=False)
+    made=[]
+    try:
+        for name,data in files.items():
+            dest=out/name
+            fd=os.open(dest,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+            made.append(dest)
+            with os.fdopen(fd,"wb") as stream:
+                stream.write(data);stream.flush();os.fsync(stream.fileno())
+        dfd=os.open(out,os.O_RDONLY|os.O_DIRECTORY)
+        try:os.fsync(dfd)
+        finally:os.close(dfd)
+    except BaseException:
+        for dest in made:dest.unlink(missing_ok=True)
+        try:out.rmdir()
+        except OSError:pass
+        raise
+    return [{"name":name,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),
+             "path":str(out/name)} for name,data in files.items()]
+
+
+def read_report(image: Path, nonce: str, *, artifact_names=(), artifact_dir: Path|None=None) -> dict:
     """Verify an offline image returned by a *confirmed* storage handoff."""
     nonce = validate_nonce(nonce)
+    names=validate_artifact_names(artifact_names)
+    if bool(names)!=(artifact_dir is not None):
+        raise ImageError("Provide artifact names and a new output directory together")
+    if artifact_dir is not None and os.path.lexists(artifact_dir):
+        raise ImageError("Refusing to overwrite existing artifact directory")
     snapshot = _regular(Path(image), IMAGE_SIZE)
     if len(snapshot) not in SUPPORTED_IMAGE_SIZES:
         raise ImageError("Unsupported returned image size")
@@ -157,6 +199,17 @@ def read_report(image: Path, nonce: str) -> dict:
             raise ImageError("Image nonce mismatch")
         report = _regular(d / "report.txt", 128)
         verify_report(report, nonce)
-    return {"nonce": nonce, "status": "ok", "report_sha256": hashlib.sha256(report).hexdigest(),
+        files={}
+        total=0
+        for name in names:
+            dest="artifact-"+name
+            _tool(["mcopy","-i","disk.img","::/"+name,dest],d)
+            data=_regular(d/dest,MAX_ARTIFACT,allow_empty=True)
+            total+=len(data)
+            if total>MAX_ARTIFACT_TOTAL:raise ImageError("Result artifacts exceed total size limit")
+            files[name]=data
+    result={"nonce": nonce, "status": "ok", "report_sha256": hashlib.sha256(report).hexdigest(),
             "image_sha256": hashlib.sha256(snapshot).hexdigest(),
             "ownership": "not-verified-by-offline-tool"}
+    if names:result["artifacts"]=_publish_artifacts(Path(artifact_dir),files)
+    return result

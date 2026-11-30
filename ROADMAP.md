@@ -177,9 +177,16 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Evidence:** SOURCE/MOCK: local exclusive session state, durable inflight-before-upload, controller identity and generation checks, verified return before advancing; no HID injection, no automatic recovery. See [host session](docs/host-session.md).
 - **Acceptance:** two-step transport mock, ambiguous upload and report failure cannot replay, boot/generation mismatch and local concurrency refused; physical end-to-end remains LK-M4.
 
+### LK-M4B — Verified EFI result artifacts
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M4A
+- **Evidence:** SOURCE: exact explicit bounded 8.3 result files extracted from the same verified FAT snapshot; actual probe writes UEFI revision/firmware revision/block geometry before completion report; real OVMF extraction test. See [result artifacts](docs/result-artifacts.md).
+- **Acceptance:** actual nonempty result file matching nonce and virtual capacity; no wildcard/path/overwrite, missing result prevents step advance; physical end-to-end remains separate.
+
 ### LK-M4 — End-to-end UEFI orchestration
 - **Status:** Blocked (LK-M3C)
-- **Depends on:** LK-M3C, LK-M4A
+- **Depends on:** LK-M3C, LK-M4A, LK-M4B
 - **Priority:** Critical
 - **Scope:** structured report-driven cycle; video is optional diagnostics, not an acceptance gate.
 - **Acceptance:** agent invokes explicit EFI and obtains verified report; unique run ID, no blind replay; 20 consecutive iterations, failure recovery tests.
