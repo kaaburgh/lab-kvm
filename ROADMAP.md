@@ -97,6 +97,13 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Evidence:** SOURCE: exclusive creation, streaming dual copies, sync and actual SHA-256 re-read, real-file tests. See [image staging](docs/image-staging.md).
 - **Acceptance:** no overwrite, exact length/hash, independent input and output, failed generation cannot publish; host tests and firmware compilation.
 
+### LK-M3B8 — Managed storage owner and SD mounting
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M3B3, LK-M3B5, LK-M3B6, LK-M3B7
+- **Evidence:** SOURCE: managed board path, generation reservation, owner-task export mailbox, returned-only download, one-shot staging. See [storage owner](docs/storage-owner.md).
+- **Acceptance:** default disabled, exclusive local/USB state, explicit export after neutral, no replay, clean-return-only download; CI and physical tests separate.
+
 ### LK-M3B — Composite USB / MSC implementation
 - **Status:** Blocked (LK-M3B2)
 - **Depends on:** LK-M2A, LK-M3A, LK-M3B0, LK-M3B1, LK-M3B2, LK-M3B3, LK-M3B4, LK-M3B5
