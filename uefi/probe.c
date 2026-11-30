@@ -32,7 +32,7 @@ static EFI_STATUS write_result(EFI_FILE_HANDLE root,const UINT8 nonce[34],EFI_BL
     f=NULL;
     if(!block||!block->Media)return EFI_DEVICE_ERROR;
     CHAR8 result[256],*p=result;
-#define APPEND_LITERAL(s) append_bytes(&p,s,sizeof(s)-1)
+#define APPEND_LITERAL(s) append_bytes(&p,(const CHAR8 *)(s),sizeof(s)-1)
     APPEND_LITERAL("LABKVM-RESULT/1\nnonce=");
     append_bytes(&p,(const CHAR8 *)nonce,32);
     APPEND_LITERAL("\nuefi_revision=");append_hex(&p,ST->Hdr.Revision,8);

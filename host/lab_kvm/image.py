@@ -179,7 +179,7 @@ def _publish_artifacts(out: Path, files: dict[str,bytes]) -> list[dict]:
              "path":str(out/name)} for name,data in files.items()]
 
 
-def read_report(image: Path, nonce: str, *, artifact_names=(), artifact_dir: Path|None=None) -> dict:
+def read_report(image: Path, nonce: str, *, artifact_names=(), artifact_dir: Path|None=None, expected_image_sha256: str|None=None) -> dict:
     """Verify an offline image returned by a *confirmed* storage handoff."""
     nonce = validate_nonce(nonce)
     names=validate_artifact_names(artifact_names)
@@ -188,6 +188,8 @@ def read_report(image: Path, nonce: str, *, artifact_names=(), artifact_dir: Pat
     if artifact_dir is not None and os.path.lexists(artifact_dir):
         raise ImageError("Refusing to overwrite existing artifact directory")
     snapshot = _regular(Path(image), IMAGE_SIZE)
+    if expected_image_sha256 is not None and hashlib.sha256(snapshot).hexdigest()!=expected_image_sha256:
+        raise ImageError("Returned image digest mismatch before artifact extraction")
     if len(snapshot) not in SUPPORTED_IMAGE_SIZES:
         raise ImageError("Unsupported returned image size")
     with tempfile.TemporaryDirectory(prefix="labkvm-read-") as td:

@@ -193,7 +193,8 @@ def step(path: Path,url,ca,token_file,efi: Path,eject_efi: Path,runner_efi: Path
                 announced=True
             time.sleep(min(0.5,max(0,deadline-time.monotonic())))
         received=storage.download(url,ca,token_file,boot,g,result,transfer_timeout,expected_bytes=size)
-        report=(image.read_report(result,nonce,artifact_names=names,artifact_dir=artifact_dir)
+        report=(image.read_report(result,nonce,artifact_names=names,artifact_dir=artifact_dir,
+                                   expected_image_sha256=received.get("sha256"))
                 if names else image.read_report(result,nonce))
         if (received.get("generation"),received.get("bytes"),received.get("sha256"))!=(g,size,report.get("image_sha256")):
             raise SessionError("Returned image digest mismatch")
