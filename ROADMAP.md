@@ -23,7 +23,7 @@ Initial baseline, 2026-11-30. Evidence labels: SOURCE, MOCK, BUILD, SIM, PHYSICA
 - **Status:** Partially implemented
 - **Depends on:** LK-M0
 - **Slice budget:** 1/3; neutral boot keyboard build, then bounded key engine, then authenticated Wi-Fi control.
-- **Evidence:** source and CI build/test added, results pending at authoring; see [firmware development](docs/firmware-development.md). No nonzero reports or network yet.
+- **Evidence:** BUILD: [CI 46442030696](https://github.com/kaaburgh/lab-kvm/actions/runs/46442030696) passed descriptor test and ESP32-S3 build; dependency lock recovered from build log; see [firmware development](docs/firmware-development.md). No nonzero reports or network yet.
 - **Acceptance:** pinned ESP-IDF/TinyUSB build, separate Boot keyboard descriptor, neutral report safety, authenticated network API, simulated protocol tests; target validation separate.
 
 ### LK-M2B — Board and backup + HID hardware

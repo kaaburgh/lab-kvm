@@ -15,7 +15,7 @@ idf.py -C firmware set-target esp32s3
 idf.py -C firmware build
 ```
 
-Component version is pinned; capture and commit the resolved dependencies.lock after the first successful build. Docker image digest and full reproducibility remain to be established. CI artifacts are development-only, not launcher-compatible packages. Do not install on the T-Embed before the backup and board checks in [hardware validation](hardware-validation.md).
+Component versions and resolved dependency hashes are pinned in firmware/dependencies.lock, recovered verbatim from successful CI 46442030696. The build produced a 0x36f10-byte app. Docker image digest and full reproducibility remain to be established. CI artifacts are development-only, not launcher-compatible packages. Do not install on the T-Embed before the backup and board checks in [hardware validation](hardware-validation.md).
 
 Host-side descriptor test:
 
@@ -28,7 +28,7 @@ The test checks actual compiled configuration bytes, boot interface class/subcla
 
 ## Next slices
 
-1. Confirm build and dependency lock.
+1. Build and dependency lock confirmed; CI must reject lock drift.
 2. Implement bounded key-tap state machine with fake transport tests, neutral release on failure/timeout and re-enumeration; add mouse separately.
 3. Add Wi-Fi provisioning, authenticated control and explicit arming/lease; no unbounded input queue or blind retries.
 4. Only then perform the physical OS/BIOS/UEFI tests, with verified backup and power path.

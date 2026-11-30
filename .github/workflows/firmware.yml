@@ -28,6 +28,7 @@ jobs:
           idf.py -C firmware set-target esp32s3
           idf.py -C firmware build
           cat firmware/dependencies.lock
+          git diff --exit-code -- firmware/dependencies.lock
           sha256sum firmware/build/labkvm.bin
       - uses: actions/upload-artifact@v4
         with:
