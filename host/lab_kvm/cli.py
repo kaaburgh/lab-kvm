@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import sys
 
-from . import capture, image, control, provision, storage
+from . import capture, image, control, provision, storage, session
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -66,6 +66,26 @@ def main(argv: list[str] | None = None) -> int:
             transfer.add_argument("--output",required=True,type=Path)
             transfer.add_argument("--expected-size-mib",type=int,choices=image.IMAGE_SIZES_MIB)
         if op!="storage-export":transfer.add_argument("--transfer-timeout",type=float,default=300)
+    sess=sub.add_parser("session",help="Explicit resident EFI session; no automatic HID input")
+    sess_ops=sess.add_subparsers(dest="session_op",required=True)
+    for op in ("init","step","show"):
+        ss=sess_ops.add_parser(op)
+        ss.add_argument("--dir",required=True,type=Path)
+        if op!="show":
+            ss.add_argument("--url",required=True)
+            ss.add_argument("--ca",required=True,type=Path)
+            ss.add_argument("--token-file",required=True,type=Path)
+            ss.add_argument("--timeout",type=float,default=5)
+        if op=="init":
+            ss.add_argument("--serial",required=True)
+            ss.add_argument("--count",required=True,type=int)
+        if op=="step":
+            ss.add_argument("--efi",required=True,type=Path)
+            ss.add_argument("--eject-efi",required=True,type=Path)
+            ss.add_argument("--runner-efi",type=Path)
+            ss.add_argument("--size-mib",type=int,choices=image.IMAGE_SIZES_MIB,default=4)
+            ss.add_argument("--transfer-timeout",type=float,default=300)
+            ss.add_argument("--return-timeout",type=float,default=180)
     prov=sub.add_parser("provision",help="Local interactive generation of private NVS image (no flash)")
     prov.add_argument("--identity",required=True)
     prov.add_argument("--output-dir",required=True,type=Path)
@@ -79,6 +99,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if a.command == "devices":
             result = {"devices": [asdict(d) for d in capture.list_devices(a.timeout)]}
+        elif a.command == "session":
+            if a.session_op=="show":
+                result=session.show(a.dir)
+            elif a.session_op=="init":
+                result=session.initialize(a.dir,a.url,a.ca,a.token_file,a.serial,a.count,a.timeout)
+            else:
+                result=session.step(a.dir,a.url,a.ca,a.token_file,a.efi,a.eject_efi,a.runner_efi,
+                                    size_mib=a.size_mib,timeout=a.timeout,transfer_timeout=a.transfer_timeout,
+                                    return_timeout=a.return_timeout,notify=lambda m:print(m,file=sys.stderr,flush=True))
         elif a.command == "provision":
             result=provision.interactive(a.identity,a.output_dir,a.nvs_generator,a.openssl)
         elif a.command == "new-media-journal":
@@ -114,7 +143,7 @@ def main(argv: list[str] | None = None) -> int:
                                         size=a.size, fps=a.fps, timeout=a.timeout)
         print(json.dumps(result, ensure_ascii=False))
         return 0
-    except (capture.CaptureError, image.ImageError, control.ControlError, provision.ProvisionError, OSError) as exc:
+    except (capture.CaptureError, image.ImageError, control.ControlError, provision.ProvisionError, session.SessionError, OSError) as exc:
         print(f"lab-kvm: {exc}", file=sys.stderr)
         return 1
 
