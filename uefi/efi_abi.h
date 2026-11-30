@@ -75,6 +75,9 @@ struct lk_file {
     lk_status (LK_EFIAPI *Close)(lk_file *);
     lk_unused Delete;
     lk_status (LK_EFIAPI *Read)(lk_file *,size_t *,void *);
+    lk_status (LK_EFIAPI *Write)(lk_file *,size_t *,const void *);
+    lk_unused GetPosition,SetPosition,GetInfo,SetInfo;
+    lk_status (LK_EFIAPI *Flush)(lk_file *);
 };
 typedef struct lk_fs lk_fs;
 struct lk_fs {
@@ -115,7 +118,7 @@ _Static_assert(offsetof(lk_boot_services,DisconnectController)==272,"DisconnectC
 _Static_assert(offsetof(lk_boot_services,OpenProtocol)==280 && offsetof(lk_boot_services,CloseProtocol)==288,"Open/Close ABI");
 _Static_assert(offsetof(lk_system_table,console_out)==64 && offsetof(lk_system_table,boot)==96,"system table ABI");
 _Static_assert(offsetof(lk_loaded_image,device)==24,"LoadedImage ABI");
-_Static_assert(offsetof(lk_file,Read)==32 && offsetof(lk_file,Close)==16,"file ABI");
+_Static_assert(offsetof(lk_file,Read)==32 && offsetof(lk_file,Close)==16 && offsetof(lk_file,Write)==40 && offsetof(lk_file,Flush)==80,"file ABI");
 _Static_assert(offsetof(lk_block_media,block_size)==12 && offsetof(lk_block_media,last_block)==24,"BlockIo media ABI");
 _Static_assert(offsetof(lk_block_io,FlushBlocks)==40,"BlockIo ABI");
 _Static_assert(offsetof(lk_usb_io,Bulk)==8 && offsetof(lk_usb_io,GetDevice)==48 && offsetof(lk_usb_io,GetInterface)==64 && offsetof(lk_usb_io,GetString)==80,"USB IO ABI");

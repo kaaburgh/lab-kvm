@@ -205,6 +205,13 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Evidence:** SOURCE: bounded 10–1800 reconnect attempts, fixed first-generation budget and matching subsequent marker; v1 compatibility, v2 negative mismatch experiment; host default 600. See [resident runner](docs/resident-runner.md).
 - **Acceptance:** reject out-of-range or changed budget before execution, retain actual host/OVMF feedback path, no wall-clock guarantee or hidden retry.
 
+### LK-M4F — Native cross-platform EFI payload build
+- **Status:** Implemented, validation incomplete
+- **Priority:** High
+- **Depends on:** LK-M4B, LK-M4D
+- **Evidence:** SOURCE: narrow freestanding payload SDK, LLVM PE/COFF build script, nonce/result writer, actual native second payload in OVMF feedback test. See [native payload](docs/native-payload.md).
+- **Acceptance:** x64 EFI native build with no imports and relocation, real OVMF result and correct handoff, bounded result files; macOS build and actual hardware separate.
+
 ### LK-M4 — End-to-end UEFI orchestration
 - **Status:** Blocked (LK-M3C)
 - **Depends on:** LK-M3C, LK-M4A, LK-M4B

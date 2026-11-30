@@ -247,15 +247,15 @@ def main():
             last=int(re.search(r"last_block=([0-9a-f]{16})\n",data).group(1),16)
             assert last==8191
             # The next binary is actually compiled AFTER extracting generation 1.
-            subprocess.run(["make","-C",str(ROOT/"uefi"),"build/probe-feedback.efi"],check=True,timeout=30)
-            next_efi=ROOT/"uefi/build/probe-feedback.efi"
+            subprocess.run(["make","-C",str(ROOT/"uefi"),"build/probe-native-sim.efi"],check=True,timeout=30)
+            next_efi=ROOT/"uefi/build/probe-native-sim.efi"
             assert next_efi.read_bytes()!=first.read_bytes()
             # Size is derived from the first observed capacity, not pre-staged.
             b=session.step(state,url,ca,token,next_efi,eject,size_mib=2*(last+1)*512//(1024*1024),
                            return_timeout=30,artifact_names=["RESULT.TXT"])
             assert b["phase"]=="complete" and a["nonce"]!=b["nonce"]
             second=(state/"artifacts-02/RESULT.TXT").read_text("ascii")
-            assert "nonce="+b["nonce"]+"\n" in second and "feedback_variant=2\n" in second
+            assert "nonce="+b["nonce"]+"\n" in second and "payload=native\n" in second
             assert "last_block=0000000000003fff\n" in second
             assert bridge.calls==[("upload",1),("export",1),("download",1),
                                   ("upload",2),("export",2),("download",2)]

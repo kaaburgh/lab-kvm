@@ -66,3 +66,12 @@ build/session-runner-sim.o: session.c efi_abi.h target_identity.h | build
 # Only built by the feedback simulation, after reading the first result.
 build/probe-feedback.o: probe.c | build
 	$(CC) $(CFLAGS) -DLABKVM_PROBE_FEEDBACK -c $< -o $@
+
+NATIVE_FLAGS := --target=x86_64-pc-windows-msvc -std=c11 -Os -ffreestanding -fno-builtin -fno-stack-protector -fshort-wchar -mno-red-zone -fno-asynchronous-unwind-tables -Wall -Wextra -Werror
+# Simulator-only library uses QEMU USB identity. Never uploaded.
+build/payload-native-sim.obj: payload.c payload.h efi_abi.h target_identity.h | build
+	$(CLANG) $(NATIVE_FLAGS) -DLABKVM_QEMU_EJECT_TEST -c $< -o $@
+build/probe-native-sim.obj: probe_native.c payload.h efi_abi.h | build
+	$(CLANG) $(NATIVE_FLAGS) -c $< -o $@
+build/probe-native-sim.efi: build/payload-native-sim.obj build/probe-native-sim.obj
+	$(LLD_LINK) /subsystem:efi_application /entry:efi_main /nodefaultlib /machine:x64 /dynamicbase /fixed:no /out:$@ $^
