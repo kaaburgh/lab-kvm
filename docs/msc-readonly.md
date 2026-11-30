@@ -1,0 +1,7 @@
+# File-backed removable MSC (read-only slice)
+
+The actual TinyUSB application callbacks now call the file backend. Host C tests compile the same callbacks against a small sense-recording stub and use two real temporary streams with different contents; no USB packet transport is simulated. The initial LUN remains empty unless a board/application owner supplies an already-open read-only file before USB starts. No network insertion is exposed.
+
+TUR and READ CAPACITY report no medium (02/3A/00), one pending unit attention (06/28/00) after insertion, then capacity in 512-byte sectors. READ10 rejects pending unit attention without consuming it because pinned TinyUSB overwrites callback read error sense. Reads are bounded to 4096 bytes; partial offsets <512 are supported. Writes are always refused. PREVENT/ALLOW is respected; successful START STOP eject closes the stream, and new attachment is blocked until TinyUSB's SCSI completion callback after the CSW. Disconnect closes only read-only media. Do not reuse this behavior for RW. Subsequent attachment is not a public API: it is reserved for the serialized owner after proven eject completion or before USB initialization.
+
+The next board slice will supply the stream from a sacrificial SD card without formatting. Synchronous FAT reads may block the USB task; latency, HID coexistence and actual media-change behavior require physical validation. No real BOT/UEFI traffic has been verified here; TinyUSB can replace some detailed error sense, and UEFI may not issue eject or respect media change.
