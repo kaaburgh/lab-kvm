@@ -41,8 +41,11 @@ class FakeController:
         assert (kw["runner_efi"] is not None)==(kw["session_step"]==1)
         path.write_bytes(b"fixture")
         return {"bytes":SIZE,"sha256":DIGEST,"eject_sha256":"e"*64}
-    def report(self,path,nonce):
+    def report(self,path,nonce,**kw):
         if self.fail_report:raise session.image.ImageError("stale report")
+        if kw.get("artifact_names"):
+            assert kw["expected_image_sha256"]==OUT
+            raise session.image.ImageError("requested result missing")
         return {"nonce":nonce,"status":"ok","image_sha256":OUT,"report_sha256":REPORT}
 
 class SessionTests(unittest.TestCase):
@@ -58,9 +61,9 @@ class SessionTests(unittest.TestCase):
         self.init()
     def init(self):
         session.initialize(self.path,"https://selected",self.ca,Path("token"),SERIAL,2,approved=True,boot_id=BOOT)
-    def step(self,first=True,notify=None):
+    def step(self,first=True,notify=None,artifact_names=()):
         return session.step(self.path,"https://selected",self.ca,Path("token"),Path("probe"),
-                            Path("eject"),Path("runner") if first else None,notify=notify)
+                            Path("eject"),Path("runner") if first else None,notify=notify,artifact_names=artifact_names)
     def test_two_steps(self):
         messages=[]
         self.assertEqual(self.step(notify=messages.append)["phase"],"ready")
@@ -124,3 +127,11 @@ class SessionTests(unittest.TestCase):
     def test_explicit_approval(self):
         with self.assertRaises(session.SessionError):
             session.initialize(Path(self.temp.name)/"other","https://selected",self.ca,Path("token"),SERIAL,2)
+
+    def test_missing_requested_result_blocks_next(self):
+        with self.assertRaisesRegex(session.image.ImageError,"requested result missing"):
+            self.step(artifact_names=["RESULT.TXT"])
+        self.assertEqual(session.show(self.path)["phase"],"collecting")
+        self.assertFalse((self.path/"artifacts-01").exists())
+        with self.assertRaises(session.SessionError):self.step(False)
+        self.assertEqual(len(self.fake.calls),3)

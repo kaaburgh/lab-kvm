@@ -36,6 +36,18 @@ class ReportTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 image.create_image(link, p / "disk.img", N)
 
+    def test_artifacts_digest_mismatch_before_publication(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            disk=p/"disk.img"
+            with disk.open("wb") as stream:
+                stream.truncate(4*1024*1024)
+            dest=p/"results"
+            with self.assertRaisesRegex(image.ImageError,"digest mismatch"):
+                image.read_report(disk,N,artifact_names=["RESULT.TXT"],artifact_dir=dest,
+                                  expected_image_sha256="0"*64)
+            self.assertFalse(dest.exists())
+
     def test_eject_pair_requires_explicit_identity(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td)
