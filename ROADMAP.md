@@ -36,15 +36,22 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Acceptance:** two independent private full flash snapshots, identical size and SHA-256, reject alias/blank/changed input; tool tests. Physical source identity, security flags and restore still operator evidence.
 
 ### LK-M2B1 — Verified managed firmware artifact
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M2B0, LK-M3B10
-- **Evidence:** SOURCE: separate managed CI artifact with exact partition table, SDK config and file digest verification. See [managed artifact](docs/managed-artifact.md).
+- **Evidence:** BUILD: [CI 46491304408](https://github.com/kaaburgh/lab-kvm/actions/runs/46491304408) successfully packaged and verified actual managed build after path fix. SOURCE: separate managed CI artifact with exact partition table, SDK config and file digest verification. See [managed artifact](docs/managed-artifact.md).
 - **Acceptance:** actual managed artifact generated and offline verified in CI; reject default config, changed file and unexpected partitions; no physical flash authorization.
+
+### LK-M2B2 — Final offline physical-session candidate
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M2B0, LK-M2B1, LK-M4F
+- **Evidence:** SOURCE: exact first-session procedure, offline initial flash-input map, USB descriptor provisional 500 mA and HID input gating correction. TI charger and vendor sources reviewed. Physical power, revision, full backup and actual restore remain unverified.
+- **Acceptance:** candidate CI builds/artifacts and offline plan tests; operator follows read-only first gate. No experimental flash until explicit recovery and electrical approval. See [first physical session](docs/first-physical-session.md).
 
 ### LK-M2B — Board and backup + HID hardware
 - **Status:** Blocked on target evidence
-- **Depends on:** LK-M2A, LK-M2B0, LK-M2B1
+- **Depends on:** LK-M2A, LK-M2B0, LK-M2B1, LK-M2B2
 - **Acceptance:** verified flash backup, revision/power path, BIOS F2/DEL, Shell typing, no stuck keys; both targets.
 
 ### LK-M3A — Image lifecycle and media probe

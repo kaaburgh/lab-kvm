@@ -17,4 +17,4 @@ See [host capture](docs/host-capture.md) for setup and limitations. The capture 
 
 ## Report-driven experiments (priority)
 
-Structured UEFI reports on a disposable FAT image are the primary result transport. Video capture is optional diagnostics. See [UEFI report tooling](docs/uefi-report.md). Physical storage handoff is not yet implemented.
+Structured UEFI reports on a disposable FAT image are the primary result transport. Video capture is optional diagnostics. See [UEFI report tooling](docs/uefi-report.md). Software storage handoff and resident EFI sessions are implemented and tested with mocks and OVMF; physical handoff is unverified. For the first operator session, follow [physical preflight](docs/first-physical-session.md).

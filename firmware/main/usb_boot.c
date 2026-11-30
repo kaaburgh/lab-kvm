@@ -236,7 +236,7 @@ bool control_arm(uint32_t duration,uint32_t *id)
 bool control_key(uint32_t id,uint32_t seq,uint8_t mod,uint8_t key,uint16_t hold)
 {
     if(xSemaphoreTake(control_lock,pdMS_TO_TICKS(50))!=pdTRUE)return false;
-    bool ok=!atomic_load(&force_disarm)&&!atomic_load(&protocol_changed)&&id==lease_counter&&
+    bool ok=storage_control_allowed()&&!atomic_load(&force_disarm)&&!atomic_load(&protocol_changed)&&id==lease_counter&&
         last_seq<UINT32_MAX&&seq==last_seq+1&&
         key_submit(&engine,(uint64_t)(esp_timer_get_time()/1000),mod,key,hold);
     if(ok)last_seq=seq;
