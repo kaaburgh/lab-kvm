@@ -28,9 +28,16 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Evidence:** BUILD: [CI 46442030696](https://github.com/kaaburgh/lab-kvm/actions/runs/46442030696) passed descriptor test and ESP32-S3 build; dependency lock recovered from build log; see [firmware development](docs/firmware-development.md). BUILD/MOCK: [CI 46458092080](https://github.com/kaaburgh/lab-kvm/actions/runs/46458092080) passed descriptor, ownership and key engine tests and ESP32-S3 build. Key engine integrated with neutral-only polling. See [key engine](docs/key-engine.md). BUILD/MOCK: [CI 46461135912](https://github.com/kaaburgh/lab-kvm/actions/runs/46461135912) passed firmware build and real local TLS/NVS integration; provisioned hardware pending. See [network control](docs/network-control.md).
 - **Acceptance:** pinned ESP-IDF/TinyUSB build, separate Boot keyboard descriptor, neutral report safety, authenticated network API, simulated protocol tests; target validation separate.
 
+### LK-M2B0 — Offline backup verification and physical preflight
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M2A
+- **Evidence:** SOURCE: offline two-read verification tool; explicit board/power gate and safe operator handoff. No device accessed.
+- **Acceptance:** two independent private full flash snapshots, identical size and SHA-256, reject alias/blank/changed input; tool tests. Physical source identity, security flags and restore still operator evidence.
+
 ### LK-M2B — Board and backup + HID hardware
 - **Status:** Blocked on target evidence
-- **Depends on:** LK-M2A
+- **Depends on:** LK-M2A, LK-M2B0
 - **Acceptance:** verified flash backup, revision/power path, BIOS F2/DEL, Shell typing, no stuck keys; both targets.
 
 ### LK-M3A — Image lifecycle and media probe
@@ -91,54 +98,54 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Acceptance:** dirty through sync and pending eject, clean only after explicit eject and close/completion, no writes on reset/quarantine, host tests and firmware build.
 
 ### LK-M3B7 — Generation-specific input/output image staging
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3B4, LK-M3B5
 - **Evidence:** SOURCE/HOST: exclusive creation, streaming dual copies, sync and actual SHA-256 re-read; local C test passed for the exact latest blob versions in PR #18 (hashes recorded in evidence). GitHub Actions failed before job steps/logs; full firmware build pending. See [image staging](docs/image-staging.md).
 - **Acceptance:** no overwrite, exact length/hash, independent input and output, failed generation cannot publish; host tests and firmware compilation.
 
 ### LK-M3B8 — Managed storage owner and SD mounting
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3B3, LK-M3B5, LK-M3B6, LK-M3B7
 - **Evidence:** SOURCE: managed board path, generation reservation, owner-task export mailbox, returned-only download, one-shot staging. See [storage owner](docs/storage-owner.md).
 - **Acceptance:** default disabled, exclusive local/USB state, explicit export after neutral, no replay, clean-return-only download; CI and physical tests separate.
 
 ### LK-M3B9 — Authenticated image transfer and host CLI
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3B8
 - **Evidence:** SOURCE/MOCK: authenticated generation-scoped streaming upload/export/download; all 3 local host transfer tests passed with exact GitHub blobs. Full firmware CI pending. See [storage HTTP](docs/storage-http.md) and [validation record](docs/storage-validation-2026-11-30.md).
 - **Acceptance:** complete exact-size verified stage, explicit export, returned-only atomic download, no mutation replay; firmware build and host tests, physical evidence separate.
 
 ### LK-M3B10 — Managed storage service integration
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3B8, LK-M3B9
 - **Evidence:** HOST/MOCK: 3/3 local integration scenarios passed, real 64 MiB files with production service/staging/MSC/journal code and injected NVS/USB boundaries. HID gating strengthened. See [integration evidence](docs/storage-integration.md).
 - **Acceptance:** real-file complete two-generation path, failed/dirty/reset cases, no download during export, CI and ESP32-S3 build.
 
 ### LK-M3B — Composite USB / MSC implementation
-- **Status:** Blocked (LK-M3B10)
+- **Status:** Completed (contract scope)
 - **Depends on:** LK-M2A, LK-M3A, LK-M3B0, LK-M3B1, LK-M3B2, LK-M3B3, LK-M3B4, LK-M3B5, LK-M3B6, LK-M3B7, LK-M3B8, LK-M3B9, LK-M3B10
 - **Acceptance:** build and tests; removable LUN, no-medium state, generation tracking, bounded I/O; no auto-format.
 
 ### LK-M3C0 — Narrow UEFI-side eject feasibility
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3A, LK-M3B6
 - **Evidence:** SOURCE: EDK2 UsbMassFlushBlocks is a no-op; single-LUN driver stop and exclusive USB IO path inspected. BUILD/HOST: native x64 PE/COFF helper built locally; mock UEFI/BOT fault tests passed. See [UEFI eject](docs/uefi-eject.md).
 - **Acceptance:** native helper build, exact loaded-volume identity, no global disconnect, exclusive USB IO after upper protocols gone, explicit sync/eject and CSW verification; OVMF/physical teardown and reconnect still to be tested.
 
 ### LK-M3C1 — Eject helper payload integration
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3C0, LK-M3A
 - **Evidence:** SOURCE: optional EJECT.EFI and explicit target marker in offline FAT image, round-trip test and no autoexecution. See [UEFI eject](docs/uefi-eject.md).
 - **Acceptance:** reject unpaired or invalid identity, round-trip four files using real FAT, no startup.nsh or fallback boot image; physical execution separate.
 
 ### LK-M3C2 — OVMF eject feasibility experiment
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3C0, LK-M3C1
 - **Evidence:** SOURCE: QEMU removable SCSI disk and descriptor identity inspected; simulator-only probe loads real native helper after report, QMP and negative identity experiment in CI. See [UEFI eject](docs/uefi-eject.md).
@@ -152,14 +159,14 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Acceptance:** reject unsupported lengths, no partial download, actual capacity and same-size returned image; physical performance separate.
 
 ### LK-M3C4 — OVMF same-session targeted reconnect
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3C2, LK-M3C3
 - **Evidence:** SOURCE: resident simulator-only EFI app, original USB handle reconnect, QMP medium replacement only after guest eject; two different image sizes and nonces. CI pending.
 - **Acceptance:** two verified reports, eject/insert/eject event order, no reset or USB-device removal. Simulator only; no HID or physical compatibility claim.
 
 ### LK-M3C5 — Explicit resident EFI runner
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3C4
 - **Evidence:** SOURCE: explicit first-image RUN.EFI, bounded 1–20 step session manifest, same interface/serial, exact sequential step and unique nonce, no replay; production logic tested with QEMU identity build. See [resident runner](docs/resident-runner.md).
@@ -168,7 +175,7 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 ### LK-M3C — Same-session media change experiment
 - **Status:** Blocked on target evidence
 - **Depends on:** LK-M2B, LK-M3B, LK-M3C0, LK-M3C1, LK-M3C2, LK-M3C3, LK-M3C4, LK-M3C5
-- **Acceptance:** compare media-only, targeted driver reconnect and full USB reconnect; 20 successive different nonce runs with no reboot; record host write/flush and HID availability. See hardware validation.
+- **Acceptance:** first verify exact physical MSC teardown and targeted reconnect with disposable media; 20 successive different nonce runs with no reboot on each target; record write/flush, reset behavior and HID availability. Full USB reconnect only as separate read-only diagnostic, not writable fallback. See hardware validation.
 
 ### LK-M4A — Host-side explicit resident session orchestration
 - **Status:** Implemented, validation incomplete

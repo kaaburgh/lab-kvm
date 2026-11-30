@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import sys
 
-from . import capture, image, control, provision, storage, session
+from . import capture, image, control, provision, storage, session, backup
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -89,6 +89,10 @@ def main(argv: list[str] | None = None) -> int:
             ss.add_argument("--transfer-timeout",type=float,default=300)
             ss.add_argument("--return-timeout",type=float,default=180)
             ss.add_argument("--result-file",action="append",default=[])
+    check=sub.add_parser("backup-verify",help="Offline verification of two private independent full flash reads; no hardware access")
+    check.add_argument("--first",type=Path,required=True)
+    check.add_argument("--second",type=Path,required=True)
+    check.add_argument("--size-mib",type=int,choices=(4,8,16,32),required=True)
     prov=sub.add_parser("provision",help="Local interactive generation of private NVS image (no flash)")
     prov.add_argument("--identity",required=True)
     prov.add_argument("--output-dir",required=True,type=Path)
@@ -112,6 +116,8 @@ def main(argv: list[str] | None = None) -> int:
                                     size_mib=a.size_mib,timeout=a.timeout,transfer_timeout=a.transfer_timeout,
                                     return_timeout=a.return_timeout,notify=lambda m:print(m,file=sys.stderr,flush=True),
                                     artifact_names=a.result_file)
+        elif a.command == "backup-verify":
+            result=backup.verify(a.first,a.second,a.size_mib)
         elif a.command == "provision":
             result=provision.interactive(a.identity,a.output_dir,a.nvs_generator,a.openssl)
         elif a.command == "new-media-journal":
@@ -147,7 +153,7 @@ def main(argv: list[str] | None = None) -> int:
                                         size=a.size, fps=a.fps, timeout=a.timeout)
         print(json.dumps(result, ensure_ascii=False))
         return 0
-    except (capture.CaptureError, image.ImageError, control.ControlError, provision.ProvisionError, session.SessionError, OSError) as exc:
+    except (capture.CaptureError, image.ImageError, control.ControlError, provision.ProvisionError, session.SessionError, backup.BackupError, OSError) as exc:
         print(f"lab-kvm: {exc}", file=sys.stderr)
         return 1
 
