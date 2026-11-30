@@ -41,9 +41,16 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Depends on:** LK-M0
 - **Acceptance:** host-side FAT image tooling; exclusive ownership state machine, recovery/fault tests; minimal EFI probe writes and flushes nonce report; no actual target required for first slice.
 
+### LK-M3B0 — Native TinyUSB composite feasibility
+- **Status:** Completed (contract scope)
+- **Priority:** Critical
+- **Depends on:** LK-M0
+- **Evidence:** source inspection of esp_tinyusb 2.0.0 and native TinyUSB 0.21.0~6; direct stack migration with empty removable LUN, separate boot interfaces. BUILD: [CI 46460240639](https://github.com/kaaburgh/lab-kvm/actions/runs/46460240639) compiled/linked firmware and passed descriptor test, then correctly rejected lock drift; resolved lock committed. See [native composite](docs/native-composite.md).
+- **Acceptance:** native stack build, descriptor checks, no storage access while medium absent; physical enumeration tracked separately.
+
 ### LK-M3B — Composite USB / MSC implementation
 - **Status:** Blocked (LK-M2A)
-- **Depends on:** LK-M2A, LK-M3A
+- **Depends on:** LK-M2A, LK-M3A, LK-M3B0
 - **Acceptance:** build and tests; removable LUN, no-medium state, generation tracking, bounded I/O; no auto-format.
 
 ### LK-M3C — Same-session media change experiment
