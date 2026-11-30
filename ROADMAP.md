@@ -170,9 +170,16 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Depends on:** LK-M2B, LK-M3B, LK-M3C0, LK-M3C1, LK-M3C2, LK-M3C3, LK-M3C4, LK-M3C5
 - **Acceptance:** compare media-only, targeted driver reconnect and full USB reconnect; 20 successive different nonce runs with no reboot; record host write/flush and HID availability. See hardware validation.
 
+### LK-M4A — Host report-driven resident session
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M3B10, LK-M3C5
+- **Evidence:** SOURCE: explicit init/submit/collect, private write-ahead journal, pinned helpers, exact identity and returned report, dynamic payload per step; unit tests with fake boundaries. See [host session](docs/host-session.md).
+- **Acceptance:** two dynamic steps and fresh nonce; no replay on upload/export/download ambiguity, stop on reboot, stale generation, bad report or quarantine; actual device validation separate.
+
 ### LK-M4 — End-to-end UEFI orchestration
 - **Status:** Blocked (LK-M3C)
-- **Depends on:** LK-M3C
+- **Depends on:** LK-M3C, LK-M4A
 - **Priority:** Critical
 - **Scope:** structured report-driven cycle; video is optional diagnostics, not an acceptance gate.
 - **Acceptance:** agent invokes explicit EFI and obtains verified report; unique run ID, no blind replay; 20 consecutive iterations, failure recovery tests.

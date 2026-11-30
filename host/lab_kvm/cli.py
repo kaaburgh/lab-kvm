@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import sys
 
-from . import capture, image, control, provision, storage
+from . import capture, image, control, provision, storage, session
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -66,6 +66,28 @@ def main(argv: list[str] | None = None) -> int:
             transfer.add_argument("--output",required=True,type=Path)
             transfer.add_argument("--expected-size-mib",type=int,choices=image.IMAGE_SIZES_MIB)
         if op!="storage-export":transfer.add_argument("--transfer-timeout",type=float,default=300)
+    sess=sub.add_parser("session",help="Explicit report-driven resident EFI session")
+    sess.add_argument("--url",required=True)
+    sess.add_argument("--ca",required=True,type=Path)
+    sess.add_argument("--token-file",required=True,type=Path)
+    sess.add_argument("--directory",required=True,type=Path)
+    sess.add_argument("--timeout",type=float,default=5)
+    sess.add_argument("--transfer-timeout",type=float,default=300)
+    steps=sess.add_subparsers(dest="session_op",required=True)
+    init=steps.add_parser("init")
+    init.add_argument("--approved",action="store_true",required=True)
+    init.add_argument("--serial",required=True)
+    init.add_argument("--boot-id",required=True)
+    init.add_argument("--first-generation",required=True,type=int)
+    init.add_argument("--count",required=True,type=int)
+    init.add_argument("--eject-efi",required=True,type=Path)
+    init.add_argument("--runner-efi",required=True,type=Path)
+    submit=steps.add_parser("submit")
+    submit.add_argument("--efi",required=True,type=Path)
+    submit.add_argument("--size-mib",type=int,choices=image.IMAGE_SIZES_MIB,default=4)
+    collect=steps.add_parser("collect")
+    collect.add_argument("--wait",type=float,default=0)
+    steps.add_parser("inspect")
     prov=sub.add_parser("provision",help="Local interactive generation of private NVS image (no flash)")
     prov.add_argument("--identity",required=True)
     prov.add_argument("--output-dir",required=True,type=Path)
@@ -83,6 +105,18 @@ def main(argv: list[str] | None = None) -> int:
             result=provision.interactive(a.identity,a.output_dir,a.nvs_generator,a.openssl)
         elif a.command == "new-media-journal":
             result=provision.new_media_journal(a.output,a.nvs_generator,new_device=a.new_device)
+        elif a.command == "session":
+            device=session.Device(a.url,a.ca,a.token_file,a.timeout,a.transfer_timeout)
+            if a.session_op=="init":
+                result=session.initialize(a.directory,device,serial=a.serial,boot_id=a.boot_id,
+                    count=a.count,first_generation=a.first_generation,eject_efi=a.eject_efi,
+                    runner_efi=a.runner_efi,approved=a.approved)
+            elif a.session_op=="submit":
+                result=session.submit(a.directory,device,efi=a.efi,size_mib=a.size_mib)
+            elif a.session_op=="collect":
+                result=session.collect(a.directory,device,wait=a.wait)
+            else:
+                result=session.inspect(a.directory)
         elif a.command == "control":
             body = None
             if a.op == "arm":
@@ -114,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
                                         size=a.size, fps=a.fps, timeout=a.timeout)
         print(json.dumps(result, ensure_ascii=False))
         return 0
-    except (capture.CaptureError, image.ImageError, control.ControlError, provision.ProvisionError, OSError) as exc:
+    except (capture.CaptureError, image.ImageError, control.ControlError, provision.ProvisionError, session.SessionError, OSError) as exc:
         print(f"lab-kvm: {exc}", file=sys.stderr)
         return 1
 
