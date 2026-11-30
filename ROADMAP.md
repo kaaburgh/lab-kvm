@@ -24,8 +24,8 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Status:** Partially implemented
 - **Priority:** Critical
 - **Depends on:** LK-M0
-- **Slice budget:** 2/3; neutral boot keyboard build, bounded key engine, then authenticated Wi-Fi control.
-- **Evidence:** BUILD: [CI 46442030696](https://github.com/kaaburgh/lab-kvm/actions/runs/46442030696) passed descriptor test and ESP32-S3 build; dependency lock recovered from build log; see [firmware development](docs/firmware-development.md). BUILD/MOCK: [CI 46458092080](https://github.com/kaaburgh/lab-kvm/actions/runs/46458092080) passed descriptor, ownership and key engine tests and ESP32-S3 build. Key engine integrated with neutral-only polling. See [key engine](docs/key-engine.md). No externally reachable nonzero report or network yet.
+- **Slice budget:** 3/4; neutral boot keyboard, bounded key engine, HTTPS control, then provisioning and protocol integration validation. Split final slice because credentials/partition provisioning and replay/security tests need separate review.
+- **Evidence:** BUILD: [CI 46442030696](https://github.com/kaaburgh/lab-kvm/actions/runs/46442030696) passed descriptor test and ESP32-S3 build; dependency lock recovered from build log; see [firmware development](docs/firmware-development.md). BUILD/MOCK: [CI 46458092080](https://github.com/kaaburgh/lab-kvm/actions/runs/46458092080) passed descriptor, ownership and key engine tests and ESP32-S3 build. Key engine integrated with neutral-only polling. See [key engine](docs/key-engine.md). HTTPS control implementation and host client added; CI and provisioned hardware pending. See [network control](docs/network-control.md).
 - **Acceptance:** pinned ESP-IDF/TinyUSB build, separate Boot keyboard descriptor, neutral report safety, authenticated network API, simulated protocol tests; target validation separate.
 
 ### LK-M2B — Board and backup + HID hardware
