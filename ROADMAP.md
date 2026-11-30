@@ -130,9 +130,16 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Evidence:** SOURCE: EDK2 UsbMassFlushBlocks is a no-op; single-LUN driver stop and exclusive USB IO path inspected. BUILD/HOST: native x64 PE/COFF helper built locally; mock UEFI/BOT fault tests passed. See [UEFI eject](docs/uefi-eject.md).
 - **Acceptance:** native helper build, exact loaded-volume identity, no global disconnect, exclusive USB IO after upper protocols gone, explicit sync/eject and CSW verification; OVMF/physical teardown and reconnect still to be tested.
 
+### LK-M3C1 — Eject helper payload integration
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M3C0, LK-M3A
+- **Evidence:** SOURCE: optional EJECT.EFI and explicit target marker in offline FAT image, round-trip test and no autoexecution. See [UEFI eject](docs/uefi-eject.md).
+- **Acceptance:** reject unpaired or invalid identity, round-trip four files using real FAT, no startup.nsh or fallback boot image; physical execution separate.
+
 ### LK-M3C — Same-session media change experiment
 - **Status:** Blocked on target evidence
-- **Depends on:** LK-M2B, LK-M3B, LK-M3C0
+- **Depends on:** LK-M2B, LK-M3B, LK-M3C0, LK-M3C1
 - **Acceptance:** compare media-only, targeted driver reconnect and full USB reconnect; 20 successive different nonce runs with no reboot; record host write/flush and HID availability. See hardware validation.
 
 ### LK-M4 — End-to-end UEFI orchestration

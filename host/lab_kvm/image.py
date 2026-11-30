@@ -1,7 +1,7 @@
 """Offline FAT image construction and strict UEFI report verification.
 
 Never use these functions on an image currently exported to a physical target.
-The firmware ownership protocol (not implemented here) must enforce this.
+The firmware ownership protocol must enforce this.
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import tempfile
 
 IMAGE_SIZE = 64 * 1024 * 1024
 NONCE_RE = re.compile(r"[0-9a-f]{32}")
+SERIAL_RE = re.compile(r"[0-9a-f]{12}")
 REPORT_PREFIX = b"LABKVM-PROBE/1\nnonce="
 MAX_EFI = 16 * 1024 * 1024
 
@@ -71,36 +72,51 @@ def _regular(path: Path, limit: int, exact_size: int | None = None) -> bytes:
         return data
 
 
-def create_image(efi: Path, output: Path, nonce: str | None = None) -> dict:
+def create_image(efi: Path, output: Path, nonce: str | None = None, *,
+                 eject_efi: Path | None = None, target_serial: str | None = None) -> dict:
     """Create a fresh disposable image, with no automatic EFI execution."""
     nonce = validate_nonce(nonce) if nonce is not None else secrets.token_hex(16)
+    if (eject_efi is None) != (target_serial is None):
+        raise ImageError("Eject helper and explicit target serial must be supplied together")
+    if target_serial is not None and SERIAL_RE.fullmatch(target_serial) is None:
+        raise ImageError("Target serial must be exactly 12 lowercase hex digits")
     output = Path(output)
     if os.path.lexists(output):
         raise ImageError("Refusing to overwrite existing image")
     program = _regular(Path(efi), MAX_EFI)
     if not program.startswith(b"MZ"):
         raise ImageError("Input lacks a PE/COFF executable signature")
+    payloads = {"PROBE.EFI": program, "NONCE.TXT": nonce.encode("ascii") + b"\n"}
+    if eject_efi is not None:
+        helper = _regular(Path(eject_efi), MAX_EFI)
+        if not helper.startswith(b"MZ"):
+            raise ImageError("Eject helper lacks a PE/COFF executable signature")
+        payloads["EJECT.EFI"] = helper
+        payloads["TARGET.TXT"] = target_serial.encode("ascii") + b"\n"
     with tempfile.TemporaryDirectory(prefix=".labkvm-image-", dir=output.parent) as td:
         d = Path(td)
         img = d / "disk.img"
         with img.open("wb") as f:
             f.truncate(IMAGE_SIZE)
-        (d / "PROBE.EFI").write_bytes(program)
-        (d / "NONCE.TXT").write_bytes(nonce.encode("ascii") + b"\n")
+        for name, data in payloads.items():
+            (d / name).write_bytes(data)
         _tool(["mformat", "-i", "disk.img", "-v", "LABKVM", "::"], d)
-        _tool(["mcopy", "-i", "disk.img", "PROBE.EFI", "NONCE.TXT", "::/"], d)
-        # Round-trip verify what was actually written to the FAT.
-        _tool(["mcopy", "-i", "disk.img", "::/PROBE.EFI", "roundtrip.efi"], d)
-        _tool(["mcopy", "-i", "disk.img", "::/NONCE.TXT", "roundtrip.txt"], d)
-        if (d / "roundtrip.efi").read_bytes() != program or (
-                d / "roundtrip.txt").read_bytes() != nonce.encode("ascii") + b"\n":
-            raise ImageError("FAT round-trip mismatch")
+        _tool(["mcopy", "-i", "disk.img", *payloads, "::/"], d)
+        # Round-trip verify every actual payload, including the target marker.
+        for name, data in payloads.items():
+            _tool(["mcopy", "-i", "disk.img", "::/" + name, "roundtrip-" + name], d)
+            if (d / ("roundtrip-" + name)).read_bytes() != data:
+                raise ImageError("FAT round-trip mismatch")
         with img.open("rb") as f:
             digest = hashlib.file_digest(f, "sha256").hexdigest()
             os.fsync(f.fileno())
         os.link(img, output)  # atomic, refuses concurrent overwrite
-    return {"path": str(output), "nonce": nonce, "bytes": IMAGE_SIZE, "sha256": digest,
-            "efi_sha256": hashlib.sha256(program).hexdigest()}
+    result = {"path": str(output), "nonce": nonce, "bytes": IMAGE_SIZE, "sha256": digest,
+              "efi_sha256": hashlib.sha256(program).hexdigest()}
+    if eject_efi is not None:
+        result.update(eject_sha256=hashlib.sha256(payloads["EJECT.EFI"]).hexdigest(),
+                      target_serial=target_serial)
+    return result
 
 
 def read_report(image: Path, nonce: str) -> dict:

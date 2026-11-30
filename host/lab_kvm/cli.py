@@ -28,6 +28,8 @@ def main(argv: list[str] | None = None) -> int:
     create.add_argument("--efi", required=True, type=Path)
     create.add_argument("--output", required=True, type=Path)
     create.add_argument("--nonce")
+    create.add_argument("--eject-efi", type=Path)
+    create.add_argument("--target-serial")
     report = image_sub.add_parser("report")
     report.add_argument("--image", required=True, type=Path)
     report.add_argument("--nonce", required=True)
@@ -93,7 +95,8 @@ def main(argv: list[str] | None = None) -> int:
                 result = control.request(a.url,a.ca,a.token_file,"/v1/"+a.op,body,a.timeout)
         elif a.command == "image":
             if a.image_command == "create":
-                result = image.create_image(a.efi, a.output, a.nonce)
+                result = image.create_image(a.efi, a.output, a.nonce,
+                                            eject_efi=a.eject_efi, target_serial=a.target_serial)
             else:
                 result = image.read_report(a.image, a.nonce)
         else:

@@ -18,4 +18,16 @@ The helper uses a minimal x86-64 UEFI ABI prefix (own definitions from UEFI spec
 
 Local build succeeded with clang/lld-link. file/llvm-objdump verified PE32+ x86-64, EFI application subsystem 10, empty import directory and nonempty base relocation directory. Native binary SHA-256 for the initial build: 6f20a5b85b4c6345f7caed242e3cfc06027697d32ac8222cd6f9c856dec45a11 (link timestamp not fixed). Host test compiled with ASan/UBSan and passed all cases (the test exercises application logic with fake UEFI services, not native execution). Source blob hashes: efi_abi.h f8350ce63087f00b387ec5d08747b150bcc70b17; eject.c 793c4a4b642152840b91f1b299d6007d2f14ec89; test_eject.c 9576970b32a941496df7b6d93d70989fac873215. CI remains blocked. No OVMF or physical execution of EJECT.EFI has yet occurred.
 
-Next: image tooling places EJECT.EFI and target marker on the disposable FAT, a separate OVMF disconnect/BOT feasibility experiment if simulator capability can be acquired, then explicit physical validation of exact interface teardown and rediscovery. No automatic orchestration until these gates.
+Next: a separate OVMF disconnect/BOT feasibility experiment if simulator capability can be acquired, then explicit physical validation of exact interface teardown and rediscovery. No automatic orchestration until these gates.
+
+## Preparing an explicit handoff image
+
+After choosing and verifying the LabKVM device serial from authenticated status, create an offline image with the optional helper and marker:
+
+```bash
+PYTHONPATH=host python3 -m lab_kvm image create --efi uefi/build/probe.efi \
+  --eject-efi uefi/build/eject.efi --target-serial SERIAL_FROM_STATUS \
+  --output run.img
+```
+
+The pair is mandatory together, and serial is exactly 12 lowercase hex digits. All four files are copied and round-trip checked; no automatic execution path. The default probe-only image is unchanged. During an approved test, run the exact identified volume's PROBE.EFI first and only then EJECT.EFI; do not assume fs0 or blindly replay. The controller still requires a returned generation before downloading the output. The marker is a safety identity check, not a cryptographic signature or proof of firmware authenticity.

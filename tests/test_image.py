@@ -36,6 +36,39 @@ class ReportTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 image.create_image(link, p / "disk.img", N)
 
+    def test_eject_pair_requires_explicit_identity(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            efi = p / "x.efi"
+            efi.write_bytes(b"MZ" + bytes(32))
+            for opts in ({"eject_efi": efi}, {"target_serial": "0"*12},
+                         {"eject_efi": efi, "target_serial": "A"*12},
+                         {"eject_efi": efi, "target_serial": "0"*12+"\n"}):
+                with self.assertRaises(image.ImageError):
+                    image.create_image(efi, p / "disk.img", N, **opts)
+            self.assertFalse((p / "disk.img").exists())
+
+    @unittest.skipUnless(os.environ.get("LABKVM_TEST_FAT") == "1", "mtools integration")
+    def test_real_eject_payload_roundtrip(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            efi = p / "probe.efi"
+            helper = p / "eject.efi"
+            efi.write_bytes(b"MZ" + bytes(range(128)))
+            helper.write_bytes(b"MZ" + bytes(range(255)))
+            serial = "012345abcdef"
+            result = image.create_image(efi, p / "disk.img", N,
+                                        eject_efi=helper, target_serial=serial)
+            self.assertEqual(result["target_serial"], serial)
+            image._tool(["mcopy", "-i", "disk.img", "::/EJECT.EFI", "out.efi"], p)
+            image._tool(["mcopy", "-i", "disk.img", "::/TARGET.TXT", "out.txt"], p)
+            self.assertEqual((p / "out.efi").read_bytes(), helper.read_bytes())
+            self.assertEqual((p / "out.txt").read_bytes(), serial.encode("ascii")+b"\n")
+            # No automatic execution path is created.
+            for path in ("::/STARTUP.NSH", "::/EFI/BOOT/BOOTX64.EFI"):
+                with self.assertRaises(image.ImageError):
+                    image._tool(["mcopy", "-i", "disk.img", path, "unexpected"], p)
+
     @unittest.skipUnless(os.environ.get("LABKVM_TEST_FAT") == "1", "mtools integration")
     def test_real_fat_roundtrip(self):
         self.assertIsNotNone(shutil.which("mformat"))
