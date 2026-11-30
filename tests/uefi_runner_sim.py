@@ -16,7 +16,7 @@ from lab_kvm import image
 ROOT = Path(__file__).resolve().parents[1]
 SERIAL = "012345abcdef"
 
-def scenario(count, wrong_step=False):
+def scenario(count, wrong_step=False, wrong_wait=False):
     code = Path("/usr/share/OVMF/OVMF_CODE_4M.fd")
     vars_template = Path("/usr/share/OVMF/OVMF_VARS_4M.fd")
     with tempfile.TemporaryDirectory(prefix="labkvm-session-") as td:
@@ -27,7 +27,8 @@ def scenario(count, wrong_step=False):
                                eject_efi=ROOT/"uefi/build/eject-return-sim.efi",
                                target_serial=SERIAL,size_mib=size,session_id="a"*32,
                                session_step=1 if wrong_step and i==2 else i,session_count=count,
-                               runner_efi=ROOT/"uefi/build/session-runner-sim.efi" if i==1 or (wrong_step and i==2) else None)
+                               runner_efi=ROOT/"uefi/build/session-runner-sim.efi" if i==1 or (wrong_step and i==2) else None,
+                               reconnect_attempts=(601 if wrong_wait and i==2 else 600) if wrong_wait else None)
         image._tool(["mmd","-i","disk1.img","::/EFI","::/EFI/BOOT"],d)
         shutil.copyfile(ROOT/"uefi/build/session-runner-sim.efi",d/"BOOTX64.EFI")
         image._tool(["mcopy","-i","disk1.img","BOOTX64.EFI","::/EFI/BOOT/BOOTX64.EFI"],d)
@@ -85,15 +86,15 @@ def scenario(count, wrong_step=False):
                 log.seek(0)
                 print({"exit":proc.returncode,"events":events,"change_completed":changed,
                        "inserted":inserted,"qemu_log":log.read()[-3000:]},flush=True)
-                assert proc.returncode==(35 if wrong_step else 33), "resident session failed (see exit code)"
-                expected=1 if wrong_step else count
-                assert opened==expected and changed==(1 if wrong_step else count-1) and inserted==changed, "unexpected tray sequence"
+                assert proc.returncode==(35 if (wrong_step or wrong_wait) else 33), "resident session failed (see exit code)"
+                expected=1 if (wrong_step or wrong_wait) else count
+                assert opened==expected and changed==(1 if (wrong_step or wrong_wait) else count-1) and inserted==changed, "unexpected tray sequence"
             finally:
                 if proc.poll() is None:proc.kill();proc.wait()
-        for i in range(1,(1 if wrong_step else count)+1):
+        for i in range(1,(1 if (wrong_step or wrong_wait) else count)+1):
             print({"generation":i,**image.read_report(d/f"disk{i}.img",f"{i:032x}")},flush=True)
 
-        if wrong_step:
+        if wrong_step or wrong_wait:
             try:image.read_report(d/"disk2.img",f"{2:032x}")
             except image.ImageError:pass
             else:raise AssertionError("wrong-step payload executed")
@@ -101,3 +102,4 @@ def scenario(count, wrong_step=False):
 if __name__=="__main__":
     scenario(20)
     scenario(2,wrong_step=True)
+    scenario(2,wrong_wait=True)

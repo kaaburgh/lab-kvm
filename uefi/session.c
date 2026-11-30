@@ -6,11 +6,13 @@
 #include "target_identity.h"
 
 #define MAX_STEPS 20
-#define WAIT_ATTEMPTS 120
+#define LEGACY_WAIT_ATTEMPTS 120
+#define MIN_WAIT_ATTEMPTS 10
+#define MAX_WAIT_ATTEMPTS 1800
 
 typedef struct {
     UINT8 id[32],serial[13],nonce[32];
-    UINTN step,count;
+    UINTN step,count,wait_attempts;
 } marker;
 
 static BOOLEAN hex(const UINT8 *s,UINTN n)
@@ -33,6 +35,44 @@ static EFI_STATUS read_exact(EFI_FILE_HANDLE root,CHAR16 *name,UINT8 *buf,UINTN 
     return n==size?EFI_SUCCESS:EFI_COMPROMISED_DATA;
 }
 
+static EFI_STATUS read_manifest(EFI_FILE_HANDLE root,marker *m)
+{
+    EFI_FILE_HANDLE file=NULL;
+    UINT8 data[75];
+    UINTN n=sizeof data;
+    EFI_STATUS s=uefi_call_wrapper(root->Open,5,root,&file,L"SESSION.TXT",EFI_FILE_MODE_READ,0);
+    if(EFI_ERROR(s))return s;
+    if(!file)return EFI_DEVICE_ERROR;
+    s=uefi_call_wrapper(file->Read,3,file,&n,data);
+    EFI_STATUS c=uefi_call_wrapper(file->Close,1,file);
+    if(EFI_ERROR(s))return s;
+    if(EFI_ERROR(c))return c;
+    static const char prefix1[]="LABKVM-SESSION/1\nid=";
+    static const char prefix2[]="LABKVM-SESSION/2\nid=";
+    BOOLEAN legacy=n==64&&!CompareMem(data,(VOID *)prefix1,sizeof(prefix1)-1);
+    BOOLEAN extended=n==74&&!CompareMem(data,(VOID *)prefix2,sizeof(prefix2)-1);
+    if((!legacy&&!extended)||!hex(data+20,32)||
+       CompareMem(data+52,(VOID *)"\nstep=",6)||data[60]!='/'||data[63]!='\n')
+        return EFI_COMPROMISED_DATA;
+    for(UINTN i=58;i<=62;i++)if(i!=60&&(data[i]<'0'||data[i]>'9'))return EFI_COMPROMISED_DATA;
+    m->step=(data[58]-'0')*10+data[59]-'0';
+    m->count=(data[61]-'0')*10+data[62]-'0';
+    if(m->step<1||m->step>m->count||m->count>MAX_STEPS)return EFI_COMPROMISED_DATA;
+    m->wait_attempts=LEGACY_WAIT_ATTEMPTS;
+    if(extended){
+        if(CompareMem(data+64,(VOID *)"wait=",5)||data[73]!='\n')return EFI_COMPROMISED_DATA;
+        UINTN attempts=0;
+        for(UINTN i=69;i<73;i++){
+            if(data[i]<'0'||data[i]>'9')return EFI_COMPROMISED_DATA;
+            attempts=attempts*10+data[i]-'0';
+        }
+        if(attempts<MIN_WAIT_ATTEMPTS||attempts>MAX_WAIT_ATTEMPTS)return EFI_COMPROMISED_DATA;
+        m->wait_attempts=attempts;
+    }
+    CopyMem(m->id,data+20,32);
+    return EFI_SUCCESS;
+}
+
 static EFI_STATUS read_marker(EFI_HANDLE target,marker *m)
 {
     EFI_FILE_IO_INTERFACE *fs=NULL;
@@ -43,21 +83,9 @@ static EFI_STATUS read_marker(EFI_HANDLE target,marker *m)
     s=uefi_call_wrapper(fs->OpenVolume,2,fs,&root);
     if(EFI_ERROR(s))return s;
     if(!root)return EFI_DEVICE_ERROR;
-    UINT8 manifest[65],serial[14],nonce[34];
-    static const char prefix[]="LABKVM-SESSION/1\nid=";
-    s=read_exact(root,L"SESSION.TXT",manifest,64);
+    UINT8 serial[14],nonce[34];
+    s=read_manifest(root,m);
     if(EFI_ERROR(s))goto done;
-    if(CompareMem(manifest,(VOID *)prefix,sizeof(prefix)-1)||!hex(manifest+20,32)||
-       CompareMem(manifest+52,(VOID *)"\nstep=",6)||manifest[60]!='/'||manifest[63]!='\n'){
-        s=EFI_COMPROMISED_DATA;goto done;
-    }
-    for(UINTN i=58;i<=62;i++)if(i!=60&&(manifest[i]<'0'||manifest[i]>'9')){
-        s=EFI_COMPROMISED_DATA;goto done;
-    }
-    m->step=(manifest[58]-'0')*10+manifest[59]-'0';
-    m->count=(manifest[61]-'0')*10+manifest[62]-'0';
-    if(m->step<1||m->step>m->count||m->count>MAX_STEPS){s=EFI_COMPROMISED_DATA;goto done;}
-    CopyMem(m->id,manifest+20,32);
     s=read_exact(root,L"TARGET.TXT",serial,13);
     if(EFI_ERROR(s))goto done;
     if(!hex(serial,12)||serial[12]!='\n'){s=EFI_COMPROMISED_DATA;goto done;}
@@ -108,9 +136,9 @@ static EFI_STATUS child(EFI_HANDLE parent,EFI_HANDLE target,CHAR16 *name)
     return uefi_call_wrapper(BS->StartImage,3,app,NULL,NULL);
 }
 
-static EFI_STATUS next_volume(EFI_HANDLE target,const UINT8 serial[13])
+static EFI_STATUS next_volume(EFI_HANDLE target,const UINT8 serial[13],UINTN attempts)
 {
-    for(UINTN i=0;i<WAIT_ATTEMPTS;i++){
+    for(UINTN i=0;i<attempts;i++){
         /* Bounds are attempts plus stall, not a hard wall-time guarantee:
          * synchronous UEFI driver operations may take longer. */
         uefi_call_wrapper(BS->Stall,1,1000000);
@@ -141,12 +169,12 @@ static EFI_STATUS run(EFI_HANDLE image)
     for(UINTN step=1;step<=initial.count;step++){
         if(step==1)current=initial;
         else {
-            s=next_volume(target,initial.serial);
+            s=next_volume(target,initial.serial,initial.wait_attempts);
             if(EFI_ERROR(s))return s;
             s=read_marker(target,&current);
             if(EFI_ERROR(s))return s;
         }
-        if(current.step!=step||current.count!=initial.count||
+        if(current.step!=step||current.count!=initial.count||current.wait_attempts!=initial.wait_attempts||
            CompareMem(current.id,initial.id,32)||CompareMem(current.serial,initial.serial,13)||
            !identity(target,initial.serial)||!writable_volume(target))return EFI_SECURITY_VIOLATION;
         for(UINTN i=0;i<step-1;i++)if(!CompareMem(seen[i],current.nonce,32))return EFI_SECURITY_VIOLATION;

@@ -35,6 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     create.add_argument("--session-step",type=int)
     create.add_argument("--session-count",type=int)
     create.add_argument("--runner-efi",type=Path)
+    create.add_argument("--reconnect-attempts",type=int)
     report = image_sub.add_parser("report")
     report.add_argument("--image", required=True, type=Path)
     report.add_argument("--nonce", required=True)
@@ -84,6 +85,7 @@ def main(argv: list[str] | None = None) -> int:
             ss.add_argument("--approved",required=True,action="store_true")
             ss.add_argument("--boot-id",required=True)
             ss.add_argument("--first-generation",type=int)
+            ss.add_argument("--reconnect-attempts",type=int,default=image.DEFAULT_RECONNECT_ATTEMPTS)
         if op in ("step","submit"):
             ss.add_argument("--efi",required=True,type=Path)
             ss.add_argument("--eject-efi",required=True,type=Path)
@@ -113,7 +115,8 @@ def main(argv: list[str] | None = None) -> int:
                 result=session.show(a.dir)
             elif a.session_op=="init":
                 result=session.initialize(a.dir,a.url,a.ca,a.token_file,a.serial,a.count,a.timeout,
-                                          approved=a.approved,boot_id=a.boot_id,first_generation=a.first_generation)
+                                          approved=a.approved,boot_id=a.boot_id,first_generation=a.first_generation,
+                                          reconnect_attempts=a.reconnect_attempts)
             elif a.session_op=="submit":
                 result=session.submit(a.dir,a.url,a.ca,a.token_file,a.efi,a.eject_efi,a.runner_efi,
                                       size_mib=a.size_mib,timeout=a.timeout,transfer_timeout=a.transfer_timeout,
@@ -153,7 +156,8 @@ def main(argv: list[str] | None = None) -> int:
                 result = image.create_image(a.efi, a.output, a.nonce,
                                             eject_efi=a.eject_efi, target_serial=a.target_serial,size_mib=a.size_mib,
                                             session_id=a.session_id,session_step=a.session_step,
-                                            session_count=a.session_count,runner_efi=a.runner_efi)
+                                            session_count=a.session_count,runner_efi=a.runner_efi,
+                                            reconnect_attempts=a.reconnect_attempts)
             else:
                 result = image.read_report(a.image, a.nonce,artifact_names=a.extract,artifact_dir=a.artifact_dir)
         else:

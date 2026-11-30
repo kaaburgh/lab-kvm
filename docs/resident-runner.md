@@ -9,3 +9,5 @@ PYTHONPATH=host python -m lab_kvm image create --efi probe.efi --eject-efi eject
 ```
 
 Subsequent images use the next step and omit --runner-efi. The host must upload/export each new image only after the previous generation returned and report verified; the runner waits for the next medium. These markers establish workflow identity, not cryptographic code authenticity. The selected controller and EFI binaries must be trusted. A failed payload may leave writable media exported: stop, do not force-detach. Physical HID/MSC, timing, power and recovery gates remain. CI-only QEMU identity/debug exit builds are never uploaded as hardware artifacts.
+
+Session marker v2 adds a fixed-width wait=NNNN line, allowing 10–1800 reconnect attempts. Legacy v1 uses 120. Every generation must agree with the first budget; changing it mid-session stops before executing the payload. This bounds attempts, not wall time: synchronous firmware calls may take longer. The host chooses 600 by default, configurable at init. No automatic replay or cancellation on the physical target.

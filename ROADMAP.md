@@ -198,6 +198,13 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Evidence:** SOURCE: real host session and TLS streaming against a disposable QMP controller bridge, real OVMF result drives next compile/size. See [host feedback experiment](docs/host-ovmf-sim.md).
 - **Acceptance:** two dynamically submitted images with different binaries and sizes, actual nonce/results, no reset or USB-device removal, exact mutation counts; CI and physical validation separate.
 
+### LK-M4E — Explicit resident wait budget
+- **Status:** Implemented, validation incomplete
+- **Priority:** High
+- **Depends on:** LK-M4C, LK-M4D
+- **Evidence:** SOURCE: bounded 10–1800 reconnect attempts, fixed first-generation budget and matching subsequent marker; v1 compatibility, v2 negative mismatch experiment; host default 600. See [resident runner](docs/resident-runner.md).
+- **Acceptance:** reject out-of-range or changed budget before execution, retain actual host/OVMF feedback path, no wall-clock guarantee or hidden retry.
+
 ### LK-M4 — End-to-end UEFI orchestration
 - **Status:** Blocked (LK-M3C)
 - **Depends on:** LK-M3C, LK-M4A, LK-M4B

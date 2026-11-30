@@ -63,7 +63,7 @@ def _load(path: Path) -> dict:
             raise SessionError("Invalid private session state")
         try:s=json.loads(f.read(131073))
         except (ValueError,UnicodeError) as exc:raise SessionError("Invalid session state JSON") from exc
-    if not isinstance(s,dict) or s.get("version")!=2:
+    if not isinstance(s,dict) or s.get("version")!=3:
         raise SessionError("Unknown session state")
     for key,regex in (("id",image.NONCE_RE),("boot_id",image.NONCE_RE),("serial",image.SERIAL_RE)):
         if not isinstance(s.get(key),str) or not regex.fullmatch(s[key]):
@@ -80,6 +80,9 @@ def _load(path: Path) -> dict:
         raise SessionError("Invalid session state invariants")
     if s["phase"]=="ready" and (s["next_step"]>s["count"] or s["next_generation"]>storage.MAX_GENERATION):
         raise SessionError("Session already exhausted")
+    attempts=s.get("reconnect_attempts")
+    if type(attempts) is not int or not image.MIN_RECONNECT_ATTEMPTS<=attempts<=image.MAX_RECONNECT_ATTEMPTS:
+        raise SessionError("Invalid reconnect attempt budget")
     endpoint=s.get("endpoint")
     if not isinstance(endpoint,dict) or not isinstance(endpoint.get("url"),str) or not isinstance(endpoint.get("ca_sha256"),str) or len(endpoint["ca_sha256"])!=64:
         raise SessionError("Invalid endpoint binding")
@@ -129,12 +132,15 @@ def _idle(s,state=None):
         raise SessionError("Storage changed outside this session; stop")
 
 
-def initialize(path: Path,url,ca,token_file,serial,count,timeout=5,*,approved=False,boot_id=None,first_generation=None):
+def initialize(path: Path,url,ca,token_file,serial,count,timeout=5,*,approved=False,boot_id=None,first_generation=None,
+               reconnect_attempts=image.DEFAULT_RECONNECT_ATTEMPTS):
     path=Path(path)
     if approved is not True or not isinstance(boot_id,str) or not image.NONCE_RE.fullmatch(boot_id):
         raise SessionError("Require explicit approved session and selected boot ID")
     if not isinstance(serial,str) or not image.SERIAL_RE.fullmatch(serial) or type(count) is not int or not 1<=count<=20:
         raise SessionError("Require exact controller serial and step count 1–20")
+    if type(reconnect_attempts) is not int or not image.MIN_RECONNECT_ATTEMPTS<=reconnect_attempts<=image.MAX_RECONNECT_ATTEMPTS:
+        raise SessionError("Reconnect attempts must be 10–1800")
     s=_status(url,ca,token_file,timeout,serial,boot_id)
     _idle(s)
     minimum=max(s["storage_generation"],s["media_generation"])+1
@@ -143,7 +149,7 @@ def initialize(path: Path,url,ca,token_file,serial,count,timeout=5,*,approved=Fa
     if g+count-1>storage.MAX_GENERATION:
         raise SessionError("Insufficient generation numbers")
     path.mkdir(mode=0o700,parents=False,exist_ok=False)
-    state={"version":2,"endpoint":_binding(url,ca),"id":secrets.token_hex(16),"serial":serial,"boot_id":s["boot_id"],
+    state={"version":3,"reconnect_attempts":reconnect_attempts,"endpoint":_binding(url,ca),"id":secrets.token_hex(16),"serial":serial,"boot_id":s["boot_id"],
            "count":count,"next_step":1,"next_generation":g,"phase":"ready",
            "baseline_storage":s["storage_generation"],"baseline_media":s["media_generation"],
            "receipts":[]}
@@ -185,7 +191,8 @@ def _submit(path,url,ca,token_file,efi,eject_efi,runner_efi,*,size_mib,timeout,t
         raise SessionError("Refusing to overwrite returned image")
     created=image.create_image(efi,source,nonce,eject_efi=eject_efi,target_serial=serial,
                                size_mib=size_mib,session_id=state["id"],session_step=n,
-                               session_count=state["count"],runner_efi=runner_efi)
+                               session_count=state["count"],runner_efi=runner_efi,
+                               reconnect_attempts=state["reconnect_attempts"])
     size=created["bytes"]
     helper=created.get("eject_sha256")
     if not isinstance(helper,str) or len(helper)!=64:raise SessionError("Missing eject helper digest")

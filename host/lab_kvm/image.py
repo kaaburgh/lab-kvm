@@ -15,6 +15,9 @@ import subprocess
 import tempfile
 
 IMAGE_SIZES_MIB = (4, 8, 16, 32, 64)
+MIN_RECONNECT_ATTEMPTS = 10
+MAX_RECONNECT_ATTEMPTS = 1800
+DEFAULT_RECONNECT_ATTEMPTS = 600
 SUPPORTED_IMAGE_SIZES = tuple(n * 1024 * 1024 for n in IMAGE_SIZES_MIB)
 IMAGE_SIZE = max(SUPPORTED_IMAGE_SIZES) # legacy default and upper bound
 NONCE_RE = re.compile(r"[0-9a-f]{32}")
@@ -81,7 +84,8 @@ def _regular(path: Path, limit: int, exact_size: int | None = None, *, allow_emp
 def create_image(efi: Path, output: Path, nonce: str | None = None, *,
                  eject_efi: Path | None = None, target_serial: str | None = None, size_mib: int = 64,
                  session_id: str | None = None, session_step: int | None = None,
-                 session_count: int | None = None, runner_efi: Path | None = None) -> dict:
+                 session_count: int | None = None, runner_efi: Path | None = None,
+                 reconnect_attempts: int | None = None) -> dict:
     """Create a fresh disposable image, with no automatic EFI execution."""
     if type(size_mib) is not int or size_mib not in IMAGE_SIZES_MIB:
         raise ImageError("Image size must be 4, 8, 16, 32 or 64 MiB")
@@ -91,13 +95,16 @@ def create_image(efi: Path, output: Path, nonce: str | None = None, *,
         raise ImageError("Eject helper and explicit target serial must be supplied together")
     if target_serial is not None and SERIAL_RE.fullmatch(target_serial) is None:
         raise ImageError("Target serial must be exactly 12 lowercase hex digits")
-    session = any(x is not None for x in (session_id, session_step, session_count, runner_efi))
+    session = any(x is not None for x in (session_id, session_step, session_count, runner_efi, reconnect_attempts))
     if session:
         if (session_id is None or NONCE_RE.fullmatch(session_id) is None or
                 type(session_step) is not int or type(session_count) is not int or
                 not 1 <= session_step <= session_count <= 20 or eject_efi is None or
                 (runner_efi is not None) != (session_step == 1)):
             raise ImageError("Session requires 32-hex ID, step/count 1–20, eject/target, runner only on step 1")
+        if reconnect_attempts is not None and (type(reconnect_attempts) is not int or
+                not MIN_RECONNECT_ATTEMPTS<=reconnect_attempts<=MAX_RECONNECT_ATTEMPTS):
+            raise ImageError("Reconnect attempts must be 10–1800")
     output = Path(output)
     if os.path.lexists(output):
         raise ImageError("Refusing to overwrite existing image")
@@ -112,7 +119,10 @@ def create_image(efi: Path, output: Path, nonce: str | None = None, *,
         payloads["EJECT.EFI"] = helper
         payloads["TARGET.TXT"] = target_serial.encode("ascii") + b"\n"
     if session:
-        payloads["SESSION.TXT"] = f"LABKVM-SESSION/1\nid={session_id}\nstep={session_step:02d}/{session_count:02d}\n".encode("ascii")
+        version=1 if reconnect_attempts is None else 2
+        manifest=f"LABKVM-SESSION/{version}\nid={session_id}\nstep={session_step:02d}/{session_count:02d}\n"
+        if reconnect_attempts is not None:manifest+=f"wait={reconnect_attempts:04d}\n"
+        payloads["SESSION.TXT"]=manifest.encode("ascii")
         if runner_efi is not None:
             runner = _regular(Path(runner_efi), MAX_EFI)
             if not runner.startswith(b"MZ"):
@@ -142,7 +152,8 @@ def create_image(efi: Path, output: Path, nonce: str | None = None, *,
         result.update(eject_sha256=hashlib.sha256(payloads["EJECT.EFI"]).hexdigest(),
                       target_serial=target_serial)
     if session:
-        result.update(session_id=session_id, session_step=session_step, session_count=session_count)
+        result.update(session_id=session_id, session_step=session_step, session_count=session_count,
+                      reconnect_attempts=120 if reconnect_attempts is None else reconnect_attempts)
     return result
 
 

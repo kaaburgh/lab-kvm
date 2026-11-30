@@ -39,6 +39,7 @@ class FakeController:
     def create(self,efi,path,nonce,**kw):
         assert kw["target_serial"]==SERIAL and kw["size_mib"]==4
         assert (kw["runner_efi"] is not None)==(kw["session_step"]==1)
+        assert kw["reconnect_attempts"]==600
         path.write_bytes(b"fixture")
         return {"bytes":SIZE,"sha256":DIGEST,"eject_sha256":"e"*64}
     def report(self,path,nonce,**kw):
