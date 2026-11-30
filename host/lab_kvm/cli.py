@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import sys
 
-from . import capture, image, control
+from . import capture, image, control, provision
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -50,10 +50,17 @@ def main(argv: list[str] | None = None) -> int:
     key.add_argument("--modifier", type=lambda s: int(s,0), default=0)
     key.add_argument("--hold-ms", type=int, default=50)
     ops.add_parser("disarm")
+    prov=sub.add_parser("provision",help="Local interactive generation of private NVS image (no flash)")
+    prov.add_argument("--identity",required=True)
+    prov.add_argument("--output-dir",required=True,type=Path)
+    prov.add_argument("--nvs-generator",required=True,type=Path)
+    prov.add_argument("--openssl",default="openssl")
     a = p.parse_args(argv)
     try:
         if a.command == "devices":
             result = {"devices": [asdict(d) for d in capture.list_devices(a.timeout)]}
+        elif a.command == "provision":
+            result=provision.interactive(a.identity,a.output_dir,a.nvs_generator,a.openssl)
         elif a.command == "control":
             body = None
             if a.op == "arm":
@@ -72,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
                                         size=a.size, fps=a.fps, timeout=a.timeout)
         print(json.dumps(result, ensure_ascii=False))
         return 0
-    except (capture.CaptureError, image.ImageError, control.ControlError, OSError) as exc:
+    except (capture.CaptureError, image.ImageError, control.ControlError, provision.ProvisionError, OSError) as exc:
         print(f"lab-kvm: {exc}", file=sys.stderr)
         return 1
 
