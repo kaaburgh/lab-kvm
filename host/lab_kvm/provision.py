@@ -112,3 +112,33 @@ def interactive(identity: str, output_dir: Path, nvs_generator: Path,
     ssid=input()
     password=getpass.getpass("Wi-Fi WPA2 passphrase: ")
     return provision(ssid,password,identity,output_dir,nvs_generator,openssl)
+
+
+def new_media_journal(output: Path, nvs_generator: Path, *, new_device: bool) -> dict:
+    """Create a clean generation-zero partition image, ONLY for initial setup.
+
+    This does not inspect a device, authorize a reset, or flash anything.
+    The existing-device journal must never be replaced with this image.
+    """
+    if not new_device:
+        raise ProvisionError("Explicit new-device initialization required")
+    gen = Path(nvs_generator).resolve(strict=True)
+    if not gen.is_file():
+        raise ProvisionError("Expected ESP-IDF NVS generator script")
+    out = Path(output)
+    if os.path.lexists(out):
+        raise ProvisionError("Refusing to overwrite an existing journal image")
+    with tempfile.TemporaryDirectory(prefix="labkvm-journal-",dir=out.parent) as td:
+        d=Path(td)
+        (d/"journal.csv").write_text(
+            "key,type,encoding,value\nlabkvm_media,namespace,,\nrecord_v1,data,u64,0\n",
+            encoding="ascii")
+        _run([sys.executable,str(gen),"generate","journal.csv","media-nvs.bin",hex(NVS_SIZE)],d)
+        p=d/"media-nvs.bin"
+        if p.stat().st_size != NVS_SIZE:
+            raise ProvisionError("NVS generator produced unexpected size")
+        p.chmod(0o600)
+        os.link(p,out)
+    return {"path":str(out),"bytes":NVS_SIZE,"initial_generation":0,
+            "flash_offset":"0x410000 (standalone development layout only)",
+            "warning":"Initial device only. Never replace a live/dirty/missing journal."}

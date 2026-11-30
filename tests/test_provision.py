@@ -21,6 +21,20 @@ class ProvisionTests(unittest.TestCase):
                 provision.san(bad)
 
     @unittest.skipUnless(os.environ.get("LABKVM_TEST_PROVISION")=="1","IDF provisioning integration")
+    def test_initial_media_journal(self):
+        gen=Path(os.environ["IDF_PATH"])/"components/nvs_flash/nvs_partition_generator/nvs_partition_gen.py"
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)/"media-nvs.bin"
+            with self.assertRaises(provision.ProvisionError):
+                provision.new_media_journal(out,gen,new_device=False)
+            result=provision.new_media_journal(out,gen,new_device=True)
+            self.assertEqual(result["initial_generation"],0)
+            self.assertEqual(out.stat().st_size,0x6000)
+            self.assertEqual(out.stat().st_mode&0o777,0o600)
+            with self.assertRaises(provision.ProvisionError):
+                provision.new_media_journal(out,gen,new_device=True)
+
+    @unittest.skipUnless(os.environ.get("LABKVM_TEST_PROVISION")=="1","IDF provisioning integration")
     def test_real_nvs_and_tls(self):
         # Synthetic credentials, never printed or uploaded. Capture temporary
         # key solely inside the test hook to exercise the real HTTPS client.
