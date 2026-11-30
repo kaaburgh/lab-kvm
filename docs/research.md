@@ -1,0 +1,26 @@
+# M0 source audit (2026-11-30)
+
+Inspection of repository metadata, trees and selected source files (not builds or physical tests). Upstream identifiers below are inspected commit refs; no code imported.
+
+| Project / revision | License and maturity | Source finding / decision |
+| --- | --- | --- |
+| [Ditto](https://github.com/x1watt/ditto/tree/317eebc8a21c677cba2d58d021671446740806c6) | No license file in root, no detected license; small project | main/storage.c mounts/unmounts esp_tinyusb 1.7 API, SDMMC 1-bit or flash, format_if_mount_failed=true; main/usb_descriptors.c uses keyboard+mouse IDs in one protocol-NONE HID + MSC. Not suitable as BIOS baseline or safe storage implementation; no reuse without permission. |
+| [ESP32-S3-wifi-kvm](https://github.com/ferrets6/ESP32-S3-wifi-kvm/tree/5f5e60b04996a75e5f06491e3f94fae7c9026184) | MIT, small | src/boot_keyboard.cpp ID-less 8-byte boot keyboard; Arduino USB framework patches, assumes only HID registered. Good reference for BIOS issue, not foundation. |
+| [hidbridge](https://github.com/dizel-by/hidbridge/tree/c936581009bcb77058296d2e13543a80d3f052ff) | MIT, small | firmware/esp32s3_hid_idf/main/main.c uses serial/BLE input and combined report-ID keyboard/mouse. Relevant ESP-IDF reference, no demonstrated boot protocol or MSC. |
+| [NanoKVM](https://github.com/sipeed/NanoKVM/tree/8671dde2096d8bd92bfc3241d5e8c6106bbb78b9) | GPL-3.0; active, many users | server/service/storage/gadget.go uses Linux configfs LUN eject, flags and file attach, HID lock around gadget rebind; storage and HID tests present. Valuable behavior reference; not ESP32 implementation. |
+| [GLKVM](https://github.com/gl-inet/glkvm/tree/3e8dd23c4bd638a4650433664cc3b0f3b4d29395) | GPL-3.0, PiKVM-derived | kvmd/plugins/msd/otg/__init__.py uses async locking, remounting and Linux gadget storage; architectural reference only. |
+| [NanoKVM USB Python lib](https://github.com/VIXNESS/Sipeed-NanoKVM-USB-python-lib) | Unknown | GitHub API 404, cannot inspect license or code. Do not depend on it. |
+| [Launcher](https://github.com/bmorcelli/Launcher/tree/acf8920d2484c4aa44043c073ca586888899524a) | MIT, active | boards/lilygo-t-embed-cc1101/platformio.ini supports CC1101 and plain board variant, custom 16MB partitions; GPIO6 launcher key, SPI pins. No proof installed Plus board or LabKVM app compatible. |
+| [dualboot](https://github.com/loznoc/dualboot/tree/cb8e72fc1ef977adee13cdac6a9abf4605f1d6f3) | LICENSE MIT + third-party licenses | partitions.csv: custom bootloader, 3 x 4.5 MB app slots, shared LittleFS and NVS; replacing bootloader/table is invasive. Investigate later, do not install now. |
+| [Bruce fork](https://github.com/kaaburgh/bruce-firmware/tree/a59213f3ec6cd302fa32c2042b2700c9c24d991a) | AGPL-3.0 | board files and USB HID library exist; pins_arduino.h enables USB HID. Board reference, no copying code. |
+
+Official references:
+- [ESP32-S3 USB device stack](https://docs.espressif.com/projects/esp-usb/en/latest/esp32s3/usb_device.html): native full-speed OTG, TinyUSB, app/USB storage ownership APIs, VBUS monitor requirements for self-powered devices. CDC+MSC example confirms composite support, not LabKVM boot HID behavior.
+- [TinyUSB MSC example](https://github.com/hathach/tinyusb/blob/master/examples/device/cdc_msc/src/msc_disk.c) and [MSC implementation](https://github.com/hathach/tinyusb/blob/master/src/class/msc/msc_device.c): TEST UNIT READY and START STOP callbacks, no-medium sense. Investigate exact pinned version including sense overwrite issues. 
+- [EDK2 USB mass storage](https://github.com/tianocore/edk2/blob/master/MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassBoot.c), [Block I/O](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/BlockIo.h): media detection and MediaId / EFI_MEDIA_CHANGED exist; vendor firmware need not behave like upstream.
+- [LilyGO Plus pin map](https://github.com/Xinyuan-LilyGO/LilyGoLib/blob/master/docs/hardware/lilygo-t-embed-plus.md): native USB D-/D+ GPIO19/20, SD SPI. Compare physical revision, PSRAM/flash and power circuitry before applying.
+- [FFmpeg AVFoundation](https://www.ffmpeg.org/ffmpeg-devices.html): list devices, capture index, rate/size. [UGREEN exact ASIN listing](https://mobiletechnica.com/collections/ugreen/products/ugreen-2k-30hz-video-capture-card-hdmi-to-usb-3-0-and-usb-c-full-hd-4k-30hz-input-with-low-latency-for-capture-video-and-audio-recording-compatible-with-switch-xbox-ps5-tv-stick-pc-camera) advertises 2K30/1080p60; actual UVC formats, EDID and BIOS signal unknown.
+
+Board candidate pins from Launcher + vendor docs: SD CS13/SCK11/MOSI9/MISO10, LCD CS41/DC16/BL21 (shared SPI), encoder A4/B5/button0, back6, power enable15. USB 19/20. Do not drive unverified reset/power GPIO; exact Plus revision and VBUS sensing unresolved. T-Embed native USB is shared with USB Serial/JTAG: use recovery ROM mode, not a simultaneous separate native debug port. 
+
+Decision: independently implement minimal ESP-IDF/TinyUSB with explicit boot HID and safe image lifecycle. No upstream code copied. Source audit is preliminary: no upstream builds, hardware tests, full license dependency audits or full EDK2 Shell implementation review. agentic-repo-kit 0.1.16 selected, core only; other user repositories are future integration references, not modified.

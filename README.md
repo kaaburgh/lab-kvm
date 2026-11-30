@@ -1,1 +1,7 @@
-# lab-kvm
+# LabKVM
+
+Programmable local KVM for repeatable BIOS/UEFI experiments on physical machines. Mac host + HDMI capture + ESP32-S3 USB device; SSH remains preferred after OS boot.
+
+Start with [roadmap](ROADMAP.md), [architecture](docs/architecture.md), [source audit](docs/research.md), [hardware validation](docs/hardware-validation.md) and [agent rules](AGENTS.md). No hardware compatibility is claimed yet. Do not flash Bruce until backup/recovery and board identity are verified.
+
+MVP: screenshot, authenticated boot keyboard, removable FAT image handoff, bounded UEFI run/report cycle. Power/reset and LabAgent are deferred.

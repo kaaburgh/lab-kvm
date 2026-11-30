@@ -1,0 +1,16 @@
+kit_version = 1
+profiles = ["core"]
+
+[project]
+name = "LabKVM"
+kind = "embedded / physical test automation"
+roadmap = "ROADMAP.md"
+
+[workflow]
+cloud_first = true
+
+[roadmap]
+enforce_status_vocabulary = true
+
+[local]
+policy_files = ["docs/agent-policy.local.md"]

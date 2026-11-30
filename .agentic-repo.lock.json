@@ -1,0 +1,29 @@
+{
+  "distribution": {
+    "artifact": "agentic-repo-kit-0.1.16.pyz",
+    "release": "v0.1.16",
+    "repository": "kaaburgh/agentic-repo-kit",
+    "sha256": "e630b5a9ea44a774ff91ac3e5fd43290a8ba195e9f7734ac0b3902ca0deb2416",
+    "tool_version": "0.1.16"
+  },
+  "format": 2,
+  "generated": {
+    ".github/copilot-instructions.md": "6fe72eca1eab8a997562d448c54a6bb8d4f7726186a07dfc6d328022a9b03bf2",
+    ".github/pull_request_template.md": "8e6e80b0bf5564d542323a74e2ec3d3b371e1c51448a6f759ffc9b8a779199a4",
+    ".github/workflows/agentic-repo-check.yml": "3851fb3a320ed3e7055dc42d2eca682491d1600e07aabba28ec03413d735a9c3",
+    "AGENTS.md": "752858972f9a2d85fc37e9d4825d353f4fbcb113cc3d5eefa2e89d14ae671e83",
+    "CLAUDE.md": "e68ff4b91505b9ca79f6f6656439c0c73a3448581f92407f25ee20aba9320088",
+    "docs/agent-playbook.md": "3c6b0adf81ba45c2010389f7ff5c29b5413a129fcc1dd17afa4cf92c6443818f",
+    "docs/roadmap-authoring.md": "a3375897dc2dbe254fe77a602ab4430b7f6f9c2c8d63a74958fb07d3b403f196"
+  },
+  "kit_version": 1,
+  "profiles": [
+    "core"
+  ],
+  "project": {
+    "kind": "embedded / physical test automation",
+    "name": "LabKVM",
+    "roadmap": "ROADMAP.md"
+  },
+  "tool_version": "0.1.16"
+}
