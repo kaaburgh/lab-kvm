@@ -16,6 +16,8 @@ jobs:
           /tmp/labkvm-media-test
           cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/main/media_state.c firmware/main/media_file.c tests/test_media_file.c -o /tmp/labkvm-file-test
           /tmp/labkvm-file-test
+          cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/main/media_state.c firmware/main/media_file.c tests/test_media_rw.c -o /tmp/labkvm-rw-test
+          /tmp/labkvm-rw-test
           cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Ifirmware/main firmware/main/media_state.c firmware/main/media_file.c firmware/main/msc_empty.c tests/test_msc_media.c -o /tmp/labkvm-msc-test
           /tmp/labkvm-msc-test
           cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/main/key_engine.c tests/test_key_engine.c -o /tmp/labkvm-key-test
