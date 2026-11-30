@@ -35,9 +35,16 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Evidence:** [CI 46478937853](https://github.com/kaaburgh/lab-kvm/actions/runs/46478937853) — BUILD/MOCK: offline backup verification tests passed in UEFI workflow; physical source and recovery not verified. Historical source/evidence: SOURCE: offline two-read verification tool; explicit board/power gate and safe operator handoff. No device accessed.
 - **Acceptance:** two independent private full flash snapshots, identical size and SHA-256, reject alias/blank/changed input; tool tests. Physical source identity, security flags and restore still operator evidence.
 
+### LK-M2B1 — Verified managed firmware artifact
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M2B0, LK-M3B10
+- **Evidence:** SOURCE: separate managed CI artifact with exact partition table, SDK config and file digest verification. See [managed artifact](docs/managed-artifact.md).
+- **Acceptance:** actual managed artifact generated and offline verified in CI; reject default config, changed file and unexpected partitions; no physical flash authorization.
+
 ### LK-M2B — Board and backup + HID hardware
 - **Status:** Blocked on target evidence
-- **Depends on:** LK-M2A, LK-M2B0
+- **Depends on:** LK-M2A, LK-M2B0, LK-M2B1
 - **Acceptance:** verified flash backup, revision/power path, BIOS F2/DEL, Shell typing, no stuck keys; both targets.
 
 ### LK-M3A — Image lifecycle and media probe

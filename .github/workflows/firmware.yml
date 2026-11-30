@@ -56,6 +56,8 @@ jobs:
           idf.py -C firmware -B build-tembed -D IDF_TARGET=esp32s3 -D SDKCONFIG="$GITHUB_WORKSPACE/firmware/sdkconfig.tembed" -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.tembed-managed' build
           grep -Fx 'CONFIG_LABKVM_TEMBED_PLUS_MANAGED_SD=y' firmware/sdkconfig.tembed
           git diff --exit-code -- firmware/dependencies.lock
+          PYTHONPATH=host python -m lab_kvm.bundle create --build firmware/build-tembed --config firmware/sdkconfig.tembed --lock firmware/dependencies.lock --partitions firmware/partitions.csv --output managed-artifact --commit "$GITHUB_SHA"
+          PYTHONPATH=host python -m lab_kvm.bundle verify --directory managed-artifact --commit "$GITHUB_SHA"
       - uses: actions/upload-artifact@v4
         with:
           name: labkvm-esp32s3-development
@@ -67,3 +69,9 @@ jobs:
             firmware/build/flasher_args.json
             firmware/dependencies.lock
             firmware/sdkconfig
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: labkvm-esp32s3-managed-sd-UNFLASHED
+          if-no-files-found: error
+          path: managed-artifact/

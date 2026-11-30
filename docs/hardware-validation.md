@@ -28,3 +28,5 @@ The host-managed default is 600 reconnect attempts (10–1800 configurable at in
 ### Software preparation before the physical gate
 
 Use the integrated development branch only after its CI/evidence review, not an arbitrary unmerged artifact. The host can now split submission from collection, and a pending poll must never be treated as a completed report. Initialize an explicitly approved session using exact boot ID and serial from status. Use a private session directory; select unused generation if prior staging files exist. The first RUN.EFI launch remains an operator action. Subsequent payloads may be newly compiled with the [native LLVM SDK](native-payload.md); requested result files are verified and hashed. The live [host-to-OVMF feedback test](host-ovmf-sim.md) proves software integration with a loopback controller, not actual board behavior.
+
+The managed firmware is published separately from the inert default development build; verify the exact archive using [managed artifact](managed-artifact.md). This is an offline gate, not authorization to flash. Never substitute the inert default artifact or use an unreviewed PR build.
