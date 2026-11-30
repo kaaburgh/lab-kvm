@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import sys
 
-from . import capture, image, control, provision
+from . import capture, image, control, provision, storage
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -50,6 +50,13 @@ def main(argv: list[str] | None = None) -> int:
     key.add_argument("--modifier", type=lambda s: int(s,0), default=0)
     key.add_argument("--hold-ms", type=int, default=50)
     ops.add_parser("disarm")
+    for op in ("storage-upload","storage-export","storage-download"):
+        transfer=ops.add_parser(op)
+        transfer.add_argument("--boot-id",required=True)
+        transfer.add_argument("--generation",required=True,type=int)
+        if op=="storage-upload":transfer.add_argument("--image",required=True,type=Path)
+        if op=="storage-download":transfer.add_argument("--output",required=True,type=Path)
+        if op!="storage-export":transfer.add_argument("--transfer-timeout",type=float,default=300)
     prov=sub.add_parser("provision",help="Local interactive generation of private NVS image (no flash)")
     prov.add_argument("--identity",required=True)
     prov.add_argument("--output-dir",required=True,type=Path)
@@ -74,7 +81,16 @@ def main(argv: list[str] | None = None) -> int:
             elif a.op == "key":
                 body = {"boot_id":a.boot_id, "lease_id":a.lease_id, "seq":a.seq,
                         "usage":a.usage, "modifier":a.modifier, "hold_ms":a.hold_ms}
-            result = control.request(a.url,a.ca,a.token_file,"/v1/"+a.op,body,a.timeout)
+            if a.op=="storage-upload":
+                result=storage.upload(a.url,a.ca,a.token_file,a.boot_id,a.generation,a.image,a.transfer_timeout)
+            elif a.op=="storage-download":
+                result=storage.download(a.url,a.ca,a.token_file,a.boot_id,a.generation,a.output,a.transfer_timeout)
+            elif a.op=="storage-export":
+                storage.identity(a.boot_id,a.generation)
+                result=control.request(a.url,a.ca,a.token_file,"/v1/storage/export",
+                                       {"boot_id":a.boot_id,"generation":a.generation},a.timeout)
+            else:
+                result = control.request(a.url,a.ca,a.token_file,"/v1/"+a.op,body,a.timeout)
         elif a.command == "image":
             if a.image_command == "create":
                 result = image.create_image(a.efi, a.output, a.nonce)

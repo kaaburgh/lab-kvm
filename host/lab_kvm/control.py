@@ -12,16 +12,13 @@ class ControlError(RuntimeError):
     pass
 
 
-def request(url: str, ca: Path, token_file: Path, path: str,
-            body: dict | None = None, timeout: float = 5) -> dict:
+def connection(url: str, ca: Path, token_file: Path, timeout: float, max_timeout: float = 30):
     u = urlsplit(url)
     if (u.scheme != "https" or not u.hostname or u.username or u.password or
             u.path not in ("", "/") or u.query or u.fragment):
         raise ControlError("Expected an explicit https://host[:port] endpoint")
-    if not 0 < timeout <= 30:
-        raise ControlError("Timeout must be in (0,30] seconds")
-    if path not in ("/v1/status", "/v1/arm", "/v1/key", "/v1/disarm"):
-        raise ControlError("Unknown API path")
+    if not 0 < timeout <= max_timeout:
+        raise ControlError(f"Timeout must be in (0,{max_timeout}] seconds")
     if token_file.stat().st_mode & 0o077:
         raise ControlError("Token file must not be readable by group or others (chmod 600)")
     token = token_file.read_text(encoding="ascii").strip()
@@ -30,6 +27,14 @@ def request(url: str, ca: Path, token_file: Path, path: str,
     context = ssl.create_default_context(cafile=str(ca))
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     con = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=timeout, context=context)
+    return con, token
+
+
+def request(url: str, ca: Path, token_file: Path, path: str,
+            body: dict | None = None, timeout: float = 5) -> dict:
+    if path not in ("/v1/status", "/v1/arm", "/v1/key", "/v1/disarm", "/v1/storage/export"):
+        raise ControlError("Unknown API path")
+    con, token = connection(url, ca, token_file, timeout)
     method = "GET" if path == "/v1/status" else "POST"
     data = None if body is None else json.dumps(body, separators=(",", ":")).encode("ascii")
     try:

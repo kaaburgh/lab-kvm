@@ -1,6 +1,7 @@
 /* Development HTTPS control. No plaintext fallback, no default credentials. */
 #include "net_control.h"
 #include "control.h"
+#include "storage_service.h"
 #include "cJSON.h"
 #include "esp_event.h"
 #include "esp_https_server.h"
@@ -12,6 +13,7 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const char *TAG = "control";
@@ -119,13 +121,15 @@ static esp_err_t status_handler(httpd_req_t *r)
     control_status s;
     if(!control_get_status(&s))
         return respond(r,"503 Service Unavailable","{\"error\":\"busy\"}");
-    char body[320];
+    storage_status media=storage_get_status();
+    char body[512];
     snprintf(body,sizeof(body),"{\"version\":1,\"serial\":\"%s\",\"boot_id\":\"%s\","
         "\"connected\":%s,\"armed\":%s,\"lease_id\":%lu,\"last_seq\":%lu,"
-        "\"ready\":%s,\"result\":\"%s\",\"storage\":\"no-medium\"}",
+        "\"ready\":%s,\"result\":\"%s\",\"storage\":\"%s\",\"storage_generation\":%lu,\"media_generation\":%llu}",
         control_serial(),boot_id,s.connected?"true":"false",s.armed?"true":"false",
         (unsigned long)s.lease_id,(unsigned long)s.seq,s.phase==KEY_IDLE?"true":"false",
-        result_name(s.result));
+        result_name(s.result),storage_phase_name(media.phase),
+        (unsigned long)media.generation,(unsigned long long)media.media_generation);
     return respond(r,"200 OK",body);
 }
 
@@ -171,6 +175,98 @@ static esp_err_t disarm_handler(httpd_req_t *r)
     if(r->content_len)return ESP_FAIL;
     control_force_disarm();
     return respond(r,"202 Accepted","{\"result\":\"disarm-requested\"}");
+}
+
+static bool transfer_identity(httpd_req_t *r,uint32_t *generation)
+{
+    char id[33],g[12];
+    if(httpd_req_get_hdr_value_str(r,"X-LabKVM-Boot-Id",id,sizeof id)!=ESP_OK||
+       strcmp(id,boot_id)||
+       httpd_req_get_hdr_value_str(r,"X-LabKVM-Generation",g,sizeof g)!=ESP_OK)return false;
+    size_t n=strlen(g);if(!n||n>9||g[0]=='0')return false;
+    uint32_t v=0;
+    for(size_t i=0;i<n;++i){if(g[i]<'0'||g[i]>'9')return false;v=v*10+(uint32_t)(g[i]-'0');}
+    if(!v||v>LABKVM_MAX_FILE_GENERATION)return false;
+    *generation=v;return true;
+}
+static uint8_t hex_digit(char c){return (uint8_t)(c<='9'?c-'0':c-'a'+10);}
+
+static esp_err_t upload_handler(httpd_req_t *r)
+{
+    if(!auth(r))return unauthorized(r);
+    uint32_t generation;char sha[65];uint8_t digest[32];
+    if(r->content_len!=LABKVM_IMAGE_BYTES||!transfer_identity(r,&generation)||
+       httpd_req_get_hdr_value_str(r,"X-LabKVM-SHA256",sha,sizeof sha)!=ESP_OK||
+       !lower_hex(sha,64)){
+        respond(r,"400 Bad Request","{\"error\":\"invalid upload identity, size or hash\"}");
+        return ESP_FAIL;
+    }
+    for(unsigned i=0;i<32;++i)digest[i]=(hex_digit(sha[2*i])<<4)|hex_digit(sha[2*i+1]);
+    uint8_t *buf=malloc(8192);
+    if(!buf){respond(r,"503 Service Unavailable","{\"error\":\"memory\"}");return ESP_FAIL;}
+    if(!storage_upload_begin(generation,digest)){
+        free(buf);respond(r,"409 Conflict","{\"error\":\"storage unavailable or stale generation\"}");return ESP_FAIL;
+    }
+    control_force_disarm();
+    uint32_t left=LABKVM_IMAGE_BYTES;
+    int64_t deadline=esp_timer_get_time()+300000000LL;
+    while(left){
+        if(esp_timer_get_time()>=deadline)break;
+        size_t want=left>8192?8192:left;
+        int n=httpd_req_recv(r,(char*)buf,want);
+        if(n<=0||!storage_upload_append(buf,(uint32_t)n))break;
+        left-=(uint32_t)n;
+    }
+    free(buf);
+    if(left){storage_upload_abort();respond(r,"422 Unprocessable Content","{\"error\":\"incomplete staging\"}");return ESP_FAIL;}
+    if(!storage_upload_finish())
+        return respond(r,"422 Unprocessable Content","{\"error\":\"staging verification failed\"}");
+    return respond(r,"200 OK","{\"storage\":\"staged\"}");
+}
+
+static esp_err_t export_handler(httpd_req_t *r)
+{
+    if(!auth(r))return unauthorized(r);
+    cJSON *j=read_object(r);
+    if(!j){respond(r,"400 Bad Request","{\"error\":\"invalid body\"}");return ESP_FAIL;}
+    const char *const names[]={"boot_id","generation"};
+    uint32_t generation;
+    bool valid=exact(j,names,2)&&str_eq(j,"boot_id",boot_id)&&
+        number(j,"generation",1,LABKVM_MAX_FILE_GENERATION,&generation);
+    cJSON_Delete(j);
+    if(!valid)return respond(r,"400 Bad Request","{\"error\":\"invalid export identity\"}");
+    if(!storage_request_export(generation,(uint64_t)(esp_timer_get_time()/1000)))
+        return respond(r,"409 Conflict","{\"error\":\"generation is not staged\"}");
+    control_force_disarm();
+    return respond(r,"202 Accepted","{\"storage\":\"export-pending\"}");
+}
+
+static esp_err_t download_handler(httpd_req_t *r)
+{
+    if(!auth(r))return unauthorized(r);
+    uint32_t generation;
+    if(r->content_len||!transfer_identity(r,&generation))
+        return respond(r,"400 Bad Request","{\"error\":\"invalid download identity\"}");
+    uint8_t *buf=malloc(8192);
+    if(!buf)return respond(r,"503 Service Unavailable","{\"error\":\"memory\"}");
+    FILE *f=storage_download_begin(generation);
+    if(!f){free(buf);return respond(r,"409 Conflict","{\"error\":\"generation not returned\"}");}
+    char g[12];snprintf(g,sizeof g,"%lu",(unsigned long)generation);
+    httpd_resp_set_type(r,"application/octet-stream");
+    httpd_resp_set_hdr(r,"Cache-Control","no-store");
+    httpd_resp_set_hdr(r,"X-LabKVM-Boot-Id",boot_id);
+    httpd_resp_set_hdr(r,"X-LabKVM-Generation",g);
+    uint32_t left=LABKVM_IMAGE_BYTES;
+    int64_t deadline=esp_timer_get_time()+300000000LL;
+    while(left&&esp_timer_get_time()<deadline){
+        size_t want=left>8192?8192:left;
+        if(fread(buf,1,want,f)!=want||httpd_resp_send_chunk(r,(char*)buf,want)!=ESP_OK)break;
+        left-=(uint32_t)want;
+    }
+    bool exact_size=!left&&fgetc(f)==EOF&&!ferror(f);
+    storage_download_end(f);free(buf);
+    if(!exact_size)return ESP_FAIL; // close incomplete chunked response
+    return httpd_resp_send_chunk(r,NULL,0);
 }
 
 static void wifi_event(void *arg,esp_event_base_t base,int32_t id,void *data)
@@ -241,6 +337,7 @@ esp_err_t labkvm_net_start(void)
     httpd_ssl_config_t ssl=HTTPD_SSL_CONFIG_DEFAULT();
     ssl.servercert=(const uint8_t*)cert;ssl.servercert_len=strlen(cert)+1;
     ssl.prvtkey_pem=(const uint8_t*)key_pem;ssl.prvtkey_len=strlen(key_pem)+1;
+    ssl.httpd.max_uri_handlers=8;
     ssl.httpd.max_open_sockets=3;ssl.httpd.lru_purge_enable=true;
     ssl.httpd.recv_wait_timeout=3;ssl.httpd.send_wait_timeout=3;
     e=httpd_ssl_start(&server,&ssl);if(e!=ESP_OK){esp_wifi_stop();return e;}
@@ -248,7 +345,10 @@ esp_err_t labkvm_net_start(void)
         {.uri="/v1/status",.method=HTTP_GET,.handler=status_handler},
         {.uri="/v1/arm",.method=HTTP_POST,.handler=arm_handler},
         {.uri="/v1/key",.method=HTTP_POST,.handler=key_handler},
-        {.uri="/v1/disarm",.method=HTTP_POST,.handler=disarm_handler}
+        {.uri="/v1/disarm",.method=HTTP_POST,.handler=disarm_handler},
+        {.uri="/v1/storage/upload",.method=HTTP_POST,.handler=upload_handler},
+        {.uri="/v1/storage/export",.method=HTTP_POST,.handler=export_handler},
+        {.uri="/v1/storage/download",.method=HTTP_GET,.handler=download_handler}
     };
     for(unsigned i=0;i<sizeof(uris)/sizeof(uris[0]);++i){
         e=httpd_register_uri_handler(server,&uris[i]);

@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "storage_service.h"
 #include "msc_media.h"
+#include "control.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include <stdatomic.h>
@@ -101,7 +102,8 @@ void storage_poll(bool usb_ready,bool hid_neutral,uint64_t now_ms)
     acquire();
     status.media_generation=m.generation;
     if(m.phase==MEDIA_QUARANTINED){
-        phase(STORAGE_QUARANTINED);release();return;
+        bool newly=status.phase!=STORAGE_QUARANTINED;
+        phase(STORAGE_QUARANTINED);release();if(newly)control_force_disarm();return;
     }
     if(status.phase==STORAGE_EXPORT_PENDING){
         if(now_ms>=export_deadline){phase(STORAGE_FAILED);release();return;}

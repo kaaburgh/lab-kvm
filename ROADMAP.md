@@ -56,45 +56,45 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Acceptance:** generation-scoped bounded reads, no write API, close-before-local ownership, fault quarantine, host test and firmware build. SD/MSC integration separate.
 
 ### LK-M3B2 — Read-only MSC callback integration
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3B1, LK-M3B0
-- **Evidence:** SOURCE: actual TinyUSB callbacks connected to file backend; host callback tests with two real temporary files. See [MSC read-only](docs/msc-readonly.md).
+- **Evidence:** BUILD/MOCK: [CI 46462971433](https://github.com/kaaburgh/lab-kvm/actions/runs/46462971433) passed firmware and host validation. SOURCE: actual TinyUSB callbacks connected to file backend; host callback tests with two real temporary files. See [MSC read-only](docs/msc-readonly.md).
 - **Acceptance:** no-medium, capacity, bounded reads, write rejection, eject prevention, generation change, disconnect; host tests and firmware build.
 
 ### LK-M3B3 — T-Embed Plus SPI SD read-only boot attachment
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3B2
-- **Evidence:** SOURCE: vendor pin map, opt-in board adapter, default and board build planned in CI. See [board SD](docs/board-sd.md).
+- **Evidence:** BUILD/MOCK: [CI 46463630354](https://github.com/kaaburgh/lab-kvm/actions/runs/46463630354) passed firmware and host validation. SOURCE: vendor pin map, opt-in board adapter, default and board build planned in CI. See [board SD](docs/board-sd.md).
 - **Acceptance:** compile default and opt-in variants, no implicit format or raw card exposure; hardware verification after board/power/recovery gate.
 
 ### LK-M3B4 — Journal-gated writable file backend
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3B1
-- **Evidence:** SOURCE: real file read/write/sync, journal store contract and fault tests. See [media RW](docs/media-rw.md).
+- **Evidence:** BUILD/MOCK: [CI 46463871519](https://github.com/kaaburgh/lab-kvm/actions/runs/46463871519) passed firmware and host validation. SOURCE: real file read/write/sync, journal store contract and fault tests. See [media RW](docs/media-rw.md).
 - **Acceptance:** dirty-before-export, bounded writes, sync/close-before-clean, disconnect/failed I/O quarantine, host real-file tests. Persistent journal and USB attachment separate.
 
 ### LK-M3B5 — Dedicated NVS lifecycle journal
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3B4
-- **Evidence:** SOURCE: dedicated partition and single-record NVS adapter, fault simulation, initial partition generation. See [media journal](docs/media-journal.md).
+- **Evidence:** BUILD/MOCK: [CI 46464496133](https://github.com/kaaburgh/lab-kvm/actions/runs/46464496133) passed firmware and host validation. SOURCE: dedicated partition and single-record NVS adapter, fault simulation, initial partition generation. See [media journal](docs/media-journal.md).
 - **Acceptance:** no auto-reset, monotonic dirty/clean transitions, commit failure fail-closed, real generator and firmware build; physical power-loss validation separate.
 
 ### LK-M3B6 — Journal-gated writable MSC callbacks
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3B2, LK-M3B4, LK-M3B5
-- **Evidence:** SOURCE: actual WRITE10/sync/eject integration, reset quarantine, real-file callback test. See [MSC RW](docs/msc-rw.md).
+- **Evidence:** BUILD/MOCK: [CI 46465023449](https://github.com/kaaburgh/lab-kvm/actions/runs/46465023449) passed firmware and host validation. SOURCE: actual WRITE10/sync/eject integration, reset quarantine, real-file callback test. See [MSC RW](docs/msc-rw.md).
 - **Acceptance:** dirty through sync and pending eject, clean only after explicit eject and close/completion, no writes on reset/quarantine, host tests and firmware build.
 
 ### LK-M3B7 — Generation-specific input/output image staging
 - **Status:** Implemented, validation incomplete
 - **Priority:** Critical
 - **Depends on:** LK-M3B4, LK-M3B5
-- **Evidence:** SOURCE: exclusive creation, streaming dual copies, sync and actual SHA-256 re-read, real-file tests. See [image staging](docs/image-staging.md).
+- **Evidence:** SOURCE/HOST: exclusive creation, streaming dual copies, sync and actual SHA-256 re-read; local C test passed for the exact latest blob versions in PR #18 (hashes recorded in evidence). GitHub Actions failed before job steps/logs; full firmware build pending. See [image staging](docs/image-staging.md).
 - **Acceptance:** no overwrite, exact length/hash, independent input and output, failed generation cannot publish; host tests and firmware compilation.
 
 ### LK-M3B8 — Managed storage owner and SD mounting
@@ -104,8 +104,15 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Evidence:** SOURCE: managed board path, generation reservation, owner-task export mailbox, returned-only download, one-shot staging. See [storage owner](docs/storage-owner.md).
 - **Acceptance:** default disabled, exclusive local/USB state, explicit export after neutral, no replay, clean-return-only download; CI and physical tests separate.
 
+### LK-M3B9 — Authenticated image transfer and host CLI
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M3B8
+- **Evidence:** SOURCE/MOCK: authenticated generation-scoped streaming upload/export/download; all 3 local host transfer tests passed with exact GitHub blobs. Full firmware CI pending. See [storage HTTP](docs/storage-http.md) and [validation record](docs/storage-validation-2026-11-30.md).
+- **Acceptance:** complete exact-size verified stage, explicit export, returned-only atomic download, no mutation replay; firmware build and host tests, physical evidence separate.
+
 ### LK-M3B — Composite USB / MSC implementation
-- **Status:** Blocked (LK-M3B2)
+- **Status:** Blocked (LK-M3B9)
 - **Depends on:** LK-M2A, LK-M3A, LK-M3B0, LK-M3B1, LK-M3B2, LK-M3B3, LK-M3B4, LK-M3B5
 - **Acceptance:** build and tests; removable LUN, no-medium state, generation tracking, bounded I/O; no auto-format.
 
