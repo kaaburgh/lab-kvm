@@ -2,6 +2,9 @@
 #include "usb_boot.h"
 #include "usb_descriptor.h"
 #include "key_engine.h"
+#include "control.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 
 #include <stdbool.h>
 #include <stdatomic.h>
@@ -64,6 +67,9 @@ static atomic_bool refresh = true;
 static atomic_bool protocol_changed;
 static atomic_uint_fast16_t current_report;
 static key_engine engine;
+static SemaphoreHandle_t control_lock;
+static uint32_t lease_counter, last_seq;
+static atomic_bool force_disarm;
 
 uint8_t const *tud_hid_descriptor_report_cb(uint8_t instance)
 {
@@ -123,6 +129,8 @@ bool tud_hid_set_idle_cb(uint8_t instance, uint8_t rate)
 esp_err_t labkvm_usb_boot_init(void)
 {
     key_init(&engine);
+    control_lock=xSemaphoreCreateMutex();
+    if(!control_lock)return ESP_ERR_NO_MEM;
     uint8_t mac[6];
     esp_err_t err = esp_efuse_mac_get_default(mac);
     if (err != ESP_OK) return err;
@@ -175,15 +183,48 @@ void labkvm_usb_boot_poll(void)
         atomic_store(&current_report, 0);
     }
     was_ready = connected;
-    if (atomic_exchange(&protocol_changed, false)) key_disarm(&engine);
+    if(xSemaphoreTake(control_lock,pdMS_TO_TICKS(20))!=pdTRUE)return;
+    if (atomic_exchange(&protocol_changed, false) || atomic_exchange(&force_disarm,false)) key_disarm(&engine);
     int64_t now = esp_timer_get_time();
     bool ready = connected && tud_hid_n_ready(0);
     key_tick(&engine, (uint64_t)(now / 1000), connected, ready, emit_report, NULL);
     // Idle reports are neutral only. Never autonomously repeat a pressed key.
-    if (!connected || engine.phase != KEY_IDLE || !tud_hid_n_ready(0)) return;
+    if (!connected || engine.phase != KEY_IDLE || !tud_hid_n_ready(0)) goto done;
     uint8_t idle = atomic_load(&idle_rate);
     bool requested = atomic_exchange(&refresh, false);
-    if (!requested && (!idle || now - last_idle_report < (int64_t)idle * 4000)) return;
+    if (!requested && (!idle || now - last_idle_report < (int64_t)idle * 4000)) goto done;
     if (emit_report(NULL, 0, 0)) last_idle_report = now;
     else atomic_store(&refresh, true);
+done:
+    xSemaphoreGive(control_lock);
+}
+
+const char *control_serial(void) { return serial; }
+void control_force_disarm(void) { atomic_store(&force_disarm,true); }
+
+bool control_get_status(control_status *out)
+{
+    if(xSemaphoreTake(control_lock,pdMS_TO_TICKS(50))!=pdTRUE)return false;
+    *out=(control_status){.connected=engine.connected,.armed=engine.armed,
+        .phase=engine.phase,.result=engine.result,.lease_id=lease_counter,.seq=last_seq};
+    xSemaphoreGive(control_lock);return true;
+}
+
+bool control_arm(uint32_t duration,uint32_t *id)
+{
+    if(xSemaphoreTake(control_lock,pdMS_TO_TICKS(50))!=pdTRUE)return false;
+    bool ok=!atomic_load(&force_disarm)&&!atomic_load(&protocol_changed)&&
+        lease_counter<UINT32_MAX&&key_arm(&engine,(uint64_t)(esp_timer_get_time()/1000),duration);
+    if(ok){*id=++lease_counter;last_seq=0;engine.result=KEY_NO_RESULT;}
+    xSemaphoreGive(control_lock);return ok;
+}
+
+bool control_key(uint32_t id,uint32_t seq,uint8_t mod,uint8_t key,uint16_t hold)
+{
+    if(xSemaphoreTake(control_lock,pdMS_TO_TICKS(50))!=pdTRUE)return false;
+    bool ok=!atomic_load(&force_disarm)&&!atomic_load(&protocol_changed)&&id==lease_counter&&
+        last_seq<UINT32_MAX&&seq==last_seq+1&&
+        key_submit(&engine,(uint64_t)(esp_timer_get_time()/1000),mod,key,hold);
+    if(ok)last_seq=seq;
+    xSemaphoreGive(control_lock);return ok;
 }

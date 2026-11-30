@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import sys
 
-from . import capture, image
+from . import capture, image, control
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -31,10 +31,37 @@ def main(argv: list[str] | None = None) -> int:
     report = image_sub.add_parser("report")
     report.add_argument("--image", required=True, type=Path)
     report.add_argument("--nonce", required=True)
+    ctl = sub.add_parser("control", help="Authenticated HTTPS control (explicit operator-selected device)")
+    ctl.add_argument("--url", required=True)
+    ctl.add_argument("--ca", required=True, type=Path)
+    ctl.add_argument("--token-file", required=True, type=Path)
+    ctl.add_argument("--timeout", type=float, default=5)
+    ops = ctl.add_subparsers(dest="op", required=True)
+    ops.add_parser("status")
+    arm = ops.add_parser("arm")
+    arm.add_argument("--serial", required=True)
+    arm.add_argument("--boot-id", required=True)
+    arm.add_argument("--lease-ms", required=True, type=int)
+    key = ops.add_parser("key")
+    key.add_argument("--boot-id", required=True)
+    key.add_argument("--lease-id", required=True, type=int)
+    key.add_argument("--seq", required=True, type=int)
+    key.add_argument("--usage", required=True, type=lambda s: int(s,0))
+    key.add_argument("--modifier", type=lambda s: int(s,0), default=0)
+    key.add_argument("--hold-ms", type=int, default=50)
+    ops.add_parser("disarm")
     a = p.parse_args(argv)
     try:
         if a.command == "devices":
             result = {"devices": [asdict(d) for d in capture.list_devices(a.timeout)]}
+        elif a.command == "control":
+            body = None
+            if a.op == "arm":
+                body = {"serial":a.serial, "boot_id":a.boot_id, "lease_ms":a.lease_ms}
+            elif a.op == "key":
+                body = {"boot_id":a.boot_id, "lease_id":a.lease_id, "seq":a.seq,
+                        "usage":a.usage, "modifier":a.modifier, "hold_ms":a.hold_ms}
+            result = control.request(a.url,a.ca,a.token_file,"/v1/"+a.op,body,a.timeout)
         elif a.command == "image":
             if a.image_command == "create":
                 result = image.create_image(a.efi, a.output, a.nonce)
@@ -45,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
                                         size=a.size, fps=a.fps, timeout=a.timeout)
         print(json.dumps(result, ensure_ascii=False))
         return 0
-    except (capture.CaptureError, image.ImageError, OSError) as exc:
+    except (capture.CaptureError, image.ImageError, control.ControlError, OSError) as exc:
         print(f"lab-kvm: {exc}", file=sys.stderr)
         return 1
 
