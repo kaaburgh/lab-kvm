@@ -95,16 +95,35 @@ bool media_file_detach(media_file *f, uint64_t generation)
     return media_finish_detach(&f->state, generation, closed, true);
 }
 
-bool media_file_detach_rw(media_file *f, uint64_t generation, media_barrier barrier)
+bool media_file_prepare_detach_rw(media_file *f, uint64_t generation, media_barrier barrier)
 {
     if (!f->stream || !f->journal_store || f->state.phase != MEDIA_RW ||
         f->state.in_flight || !media_begin_detach(&f->state, generation, barrier)) return false;
     bool synced = sync_stream(f->stream);
     bool closed = fclose(f->stream) == 0;
     f->stream = NULL;
-    /* Do not attempt to clear the dirty marker unless sync AND close worked. */
-    bool clean = synced && closed && f->journal_store(f->journal_ctx, generation, false);
-    return media_finish_detach(&f->state, generation, synced && closed, clean);
+    if (!synced || !closed) {
+        media_fault(&f->state);
+        return false;
+    }
+    f->rw_prepared = true;
+    return true;
+}
+
+bool media_file_finish_detach_rw(media_file *f, uint64_t generation)
+{
+    if (!f->rw_prepared || f->stream || !f->journal_store ||
+        f->state.phase != MEDIA_QUIESCING || f->state.generation != generation ||
+        f->state.in_flight) return false;
+    f->rw_prepared = false;
+    bool clean = f->journal_store(f->journal_ctx, generation, false);
+    return media_finish_detach(&f->state, generation, true, clean);
+}
+
+bool media_file_detach_rw(media_file *f, uint64_t generation, media_barrier barrier)
+{
+    return media_file_prepare_detach_rw(f,generation,barrier) &&
+           media_file_finish_detach_rw(f,generation);
 }
 
 void media_file_disconnect(media_file *f)
@@ -112,7 +131,10 @@ void media_file_disconnect(media_file *f)
     if (f->state.phase == MEDIA_RO) (void)media_file_detach(f,f->state.generation);
     else if (f->state.phase == MEDIA_RW || f->state.phase == MEDIA_QUIESCING ||
              f->state.phase == MEDIA_EXPORT_PREP) media_fault(&f->state);
-    if (f->state.phase == MEDIA_QUARANTINED) (void)media_file_close_fault(f);
+    if (f->state.phase == MEDIA_QUARANTINED) {
+        f->rw_prepared = false;
+        (void)media_file_close_fault(f);
+    }
 }
 
 bool media_file_close_fault(media_file *f)

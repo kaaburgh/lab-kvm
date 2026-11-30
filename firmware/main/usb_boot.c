@@ -16,6 +16,7 @@
 #include "esp_timer.h"
 #include "esp_private/usb_phy.h"
 #include "tusb.h"
+#include "device/dcd.h"
 #include "class/hid/hid_device.h"
 
 static char serial[13];
@@ -162,6 +163,15 @@ static bool emit_report(void *ctx, uint8_t modifier, uint8_t key)
     return true;
 }
 
+void tud_event_hook_cb(uint8_t rhport,uint32_t eventid,bool in_isr)
+{
+    (void)rhport;(void)in_isr;
+    if(eventid==DCD_EVENT_BUS_RESET || eventid==DCD_EVENT_UNPLUGGED){
+        msc_media_note_bus_reset();
+        atomic_store(&protocol_changed,true);
+    }
+}
+
 void tud_mount_cb(void) { atomic_store(&protocol_changed, true); }
 void tud_umount_cb(void) { atomic_store(&protocol_changed, true); msc_media_disconnect(); }
 void tud_suspend_cb(bool remote_wakeup_en)
@@ -172,7 +182,9 @@ void tud_suspend_cb(bool remote_wakeup_en)
 
 void labkvm_usb_boot_poll(void)
 {
+    msc_media_service();
     tud_task_ext(0, false);
+    msc_media_service();
     static int64_t last_idle_report;
     static bool was_ready;
     bool connected = tud_ready();

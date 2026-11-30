@@ -20,7 +20,7 @@ static FILE *image(uint8_t value)
 int main(void)
 {
     uint32_t count; uint16_t size;
-    uint8_t data[512], eject[16]={0x1b}, sync[16]={0x35};
+    uint8_t data[512], eject[16]={0x1b,[4]=2}, sync[16]={0x35};
     assert(tud_msc_get_maxlun_cb()==1);
     assert(!tud_msc_test_unit_ready_cb(0) && sense==2 && asc==0x3a);
     tud_msc_capacity_cb(0,&count,&size);
