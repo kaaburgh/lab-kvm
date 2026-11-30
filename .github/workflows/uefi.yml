@@ -1,0 +1,25 @@
+name: UEFI report and FAT image
+on:
+  pull_request:
+  push:
+permissions:
+  contents: read
+jobs:
+  ovmf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gnu-efi mtools qemu-system-x86 ovmf
+      - run: dpkg-query -W gnu-efi mtools qemu-system-x86 ovmf
+      - run: make -C uefi
+      - run: PYTHONPATH=host LABKVM_TEST_FAT=1 python -m unittest discover -s tests -v
+      - run: PYTHONPATH=host python tests/uefi_sim.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: labkvm-uefi-probe
+          if-no-files-found: error
+          path: uefi/build/probe.efi

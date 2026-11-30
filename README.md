@@ -14,3 +14,7 @@ PYTHONPATH=host python3 -m lab_kvm screenshot --device 'EXACT NAME' --output cap
 ```
 
 See [host capture](docs/host-capture.md) for setup and limitations. The capture directory must exist. Physical capture remains unverified.
+
+## Report-driven experiments (priority)
+
+Structured UEFI reports on a disposable FAT image are the primary result transport. Video capture is optional diagnostics. See [UEFI report tooling](docs/uefi-report.md). Physical storage handoff is not yet implemented.

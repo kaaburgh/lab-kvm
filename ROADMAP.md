@@ -1,6 +1,6 @@
 # LabKVM live roadmap
 
-Initial baseline, 2026-11-30. Evidence labels: SOURCE, MOCK, BUILD, SIM, PHYSICAL. No physical validation yet.
+Priority revision 2026-11-30: structured EFI reports and storage/HID are the critical path. Video capture is optional and lower priority; it is not a gate for report-driven M4. Evidence labels: SOURCE, MOCK, BUILD, SIM, PHYSICAL. No physical validation yet.
 
 ### LK-M0 — Architecture and source audit
 - **Status:** Completed (contract scope)
@@ -16,11 +16,13 @@ Initial baseline, 2026-11-30. Evidence labels: SOURCE, MOCK, BUILD, SIM, PHYSICA
 
 ### LK-M1B — Real capture baseline
 - **Status:** Blocked on target evidence
+- **Priority:** Low
 - **Depends on:** LK-M1A
 - **Acceptance:** screenshots of BIOS and Shell, 20 captures, latency/failure log; no guessing about black/no-signal frames.
 
 ### LK-M2A — Boot HID firmware
 - **Status:** Partially implemented
+- **Priority:** Critical
 - **Depends on:** LK-M0
 - **Slice budget:** 1/3; neutral boot keyboard build, then bounded key engine, then authenticated Wi-Fi control.
 - **Evidence:** BUILD: [CI 46442030696](https://github.com/kaaburgh/lab-kvm/actions/runs/46442030696) passed descriptor test and ESP32-S3 build; dependency lock recovered from build log; see [firmware development](docs/firmware-development.md). No nonzero reports or network yet.
@@ -32,7 +34,10 @@ Initial baseline, 2026-11-30. Evidence labels: SOURCE, MOCK, BUILD, SIM, PHYSICA
 - **Acceptance:** verified flash backup, revision/power path, BIOS F2/DEL, Shell typing, no stuck keys; both targets.
 
 ### LK-M3A — Image lifecycle and media probe
-- **Status:** Open
+- **Status:** Partially implemented
+- **Priority:** Critical
+- **Slice budget:** 1/2; real FAT and EFI probe, then ownership state machine and fault tests.
+- **Evidence:** offline image tools, actual EFI report path and OVMF validation workflow committed; CI pending. See [UEFI report](docs/uefi-report.md).
 - **Depends on:** LK-M0
 - **Acceptance:** host-side FAT image tooling; exclusive ownership state machine, recovery/fault tests; minimal EFI probe writes and flushes nonce report; no actual target required for first slice.
 
@@ -48,7 +53,9 @@ Initial baseline, 2026-11-30. Evidence labels: SOURCE, MOCK, BUILD, SIM, PHYSICA
 
 ### LK-M4 — End-to-end UEFI orchestration
 - **Status:** Blocked (LK-M3C)
-- **Depends on:** LK-M1B, LK-M3C
+- **Depends on:** LK-M3C
+- **Priority:** Critical
+- **Scope:** structured report-driven cycle; video is optional diagnostics, not an acceptance gate.
 - **Acceptance:** agent invokes explicit EFI and obtains verified report; unique run ID, no blind replay; 20 consecutive iterations, failure recovery tests.
 
 ### LK-M5 — UI and launcher
