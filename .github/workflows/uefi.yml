@@ -13,13 +13,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gnu-efi mtools qemu-system-x86 ovmf
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gnu-efi mtools qemu-system-x86 ovmf clang lld
       - run: dpkg-query -W gnu-efi mtools qemu-system-x86 ovmf
       - run: make -C uefi
+      - run: make -C uefi eject test-eject
+      - run: file uefi/build/eject.efi
       - run: PYTHONPATH=host LABKVM_TEST_FAT=1 python -m unittest discover -s tests -v
       - run: PYTHONPATH=host python tests/uefi_sim.py
       - uses: actions/upload-artifact@v4
         with:
           name: labkvm-uefi-probe
           if-no-files-found: error
-          path: uefi/build/probe.efi
+          path: |
+            uefi/build/probe.efi
+            uefi/build/eject.efi

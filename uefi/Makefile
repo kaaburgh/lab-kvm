@@ -22,3 +22,16 @@ build/%.efi: build/%.so
 	$(OBJCOPY) $(SECTIONS) --target=efi-app-x86_64 $< $@
 clean:
 	rm -rf build
+
+# Native PE/COFF helper: also cross-builds from Apple Silicon using LLVM.
+CLANG ?= clang
+LLD_LINK ?= lld-link
+.PHONY: eject test-eject
+eject: build/eject.efi
+build/eject.obj: eject.c efi_abi.h | build
+	$(CLANG) --target=x86_64-pc-windows-msvc -std=c11 -Os -ffreestanding -fno-builtin -fno-stack-protector -fshort-wchar -mno-red-zone -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -c $< -o $@
+build/eject.efi: build/eject.obj
+	$(LLD_LINK) /subsystem:efi_application /entry:efi_main /nodefaultlib /machine:x64 /dynamicbase /fixed:no /out:$@ $<
+test-eject: | build
+	$(CC) -std=c11 -DLABKVM_HOST_TEST -fshort-wchar -Wall -Wextra -Werror -g -fsanitize=address,undefined eject.c ../tests/test_eject.c -I. -o build/test-eject
+	./build/test-eject
