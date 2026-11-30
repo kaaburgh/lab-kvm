@@ -7,7 +7,7 @@ The board adapter uses ESP-IDF 5.5.2 SDSPI/FAT VFS, with formatting disabled. It
 Default firmware does not initialize board GPIO or SD. The experimental build is intentionally separate:
 
 ```bash
-idf.py -C firmware -B build-tembed -D SDKCONFIG=sdkconfig.tembed \
+idf.py -C firmware -B build-tembed -D IDF_TARGET=esp32s3 -D SDKCONFIG="$PWD/firmware/sdkconfig.tembed" \
   -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.tembed-plus' build
 ```
 
