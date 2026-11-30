@@ -38,6 +38,7 @@ int main(void)
     assert(media_journal_open(&j)==ESP_OK&&j.dirty&&j.generation==1);
     // Loading a dirty record is diagnostic only; caller must quarantine.
     assert(!media_journal_store(&j,2,true));
+    assert(!media_journal_store(&j,1,false)); // cannot clear pre-existing dirty
     media_journal_close(&j);
     committed=2;
     assert(media_journal_open(&j)==ESP_OK&&!j.dirty);

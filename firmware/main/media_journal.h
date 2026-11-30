@@ -10,7 +10,7 @@
 typedef struct {
     nvs_handle_t handle;
     uint64_t generation;
-    bool opened, healthy, dirty;
+    bool opened, healthy, dirty, active_dirty;
 } media_journal;
 
 /* Open exactly once at startup. Missing, invalid or dirty records are not

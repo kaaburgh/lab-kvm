@@ -33,7 +33,7 @@ bool media_journal_store(void *ctx,uint64_t generation,bool dirty)
        !generation || generation>MEDIA_JOURNAL_MAX_GENERATION)return false;
     if(dirty){
         if(j->dirty || generation<=j->generation)return false;
-    }else if(!j->dirty || generation!=j->generation)return false;
+    }else if(!j->dirty || !j->active_dirty || generation!=j->generation)return false;
     uint64_t record=(generation<<1)|(dirty?1:0);
     if(nvs_set_u64(j->handle,KEY,record)!=ESP_OK ||
        nvs_commit(j->handle)!=ESP_OK){
@@ -43,6 +43,7 @@ bool media_journal_store(void *ctx,uint64_t generation,bool dirty)
     }
     j->generation=generation;
     j->dirty=dirty;
+    j->active_dirty=dirty;
     return true;
 }
 
