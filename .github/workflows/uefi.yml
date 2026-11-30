@@ -16,7 +16,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gnu-efi mtools qemu-system-x86 ovmf clang lld
       - run: dpkg-query -W gnu-efi mtools qemu-system-x86 ovmf
       - run: make -C uefi
-      - run: make -C uefi eject test-eject eject-sim session-sim runner runner-sim
+      - run: make -C uefi eject test-eject eject-sim session-sim runner runner-sim test-native-payload
       - run: file uefi/build/eject.efi
       - run: python uefi/build_native.py --source uefi/probe_native.c --output uefi/build/probe-native.efi
       - run: file uefi/build/probe-native.efi

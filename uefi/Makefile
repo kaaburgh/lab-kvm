@@ -75,3 +75,8 @@ build/probe-native-sim.obj: probe_native.c payload.h efi_abi.h | build
 	$(CLANG) $(NATIVE_FLAGS) -c $< -o $@
 build/probe-native-sim.efi: build/payload-native-sim.obj build/probe-native-sim.obj
 	$(LLD_LINK) /subsystem:efi_application /entry:efi_main /nodefaultlib /machine:x64 /dynamicbase /fixed:no /out:$@ $^
+
+.PHONY: test-native-payload
+test-native-payload: | build
+	$(CC) -std=c11 -DLABKVM_HOST_TEST -fshort-wchar -Wall -Wextra -Werror -g -fsanitize=address,undefined payload.c ../tests/test_payload.c -I. -o build/test-native-payload
+	./build/test-native-payload
