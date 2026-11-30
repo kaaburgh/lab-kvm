@@ -9,3 +9,5 @@ This first native composite build has three interfaces: ID-less 8-byte Boot keyb
 The target still must prove enumeration, simultaneous HID/MSC, no-medium behavior, media insertion, and BIOS compatibility. The native wrapper change is a build feasibility step, not a working disk. Next steps: actual file-backed LUN, persistent dirty journal and read/write synchronization, safe host-side handoff; network transport remains separately tracked. Board power/VBUS remains unresolved, so do not flash or attach to a target without the recovery/power checks.
 
 First build compiled the MSC callbacks but failed linking because the callback-only object was not pulled from main's archive. Mark main WHOLE_ARCHIVE (ESP-IDF component option) and re-run. See CI 46459330005; no physical evidence.
+
+Second build successfully compiled and linked the composite firmware, and the descriptor test passed. The job failed only the expected lock-drift check; the new lock is now committed (same underlying TinyUSB component hash). See CI 46460240639.
