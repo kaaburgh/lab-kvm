@@ -21,7 +21,7 @@ static void release(void){xSemaphoreGive(lock);}
 static void phase(storage_phase p)
 {
     status.phase=p;
-    atomic_store(&block_hid,p==STORAGE_UPLOADING||p==STORAGE_EXPORT_PENDING||p==STORAGE_DOWNLOADING||p==STORAGE_QUARANTINED);
+    atomic_store(&block_hid,p==STORAGE_UPLOADING||p==STORAGE_EXPORT_PENDING||p==STORAGE_EXPORTED||p==STORAGE_DOWNLOADING||p==STORAGE_QUARANTINED);
 }
 
 bool storage_init(const char *dir,media_journal *journal)

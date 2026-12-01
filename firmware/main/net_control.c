@@ -1,5 +1,6 @@
 /* Development HTTPS control. No plaintext fallback, no default credentials. */
 #include "net_control.h"
+#include "wifi_retry.h"
 #include "control.h"
 #include "storage_service.h"
 #include "cJSON.h"
@@ -19,7 +20,10 @@
 static const char *TAG = "control";
 static char token[65], cert[4096], key_pem[4096], boot_id[33];
 static httpd_handle_t server;
-static unsigned reconnects;
+static wifi_retry retry;
+static esp_timer_handle_t retry_timer;
+static const char *storage_boot_detail;
+ESP_EVENT_DEFINE_BASE(LABKVM_WIFI_RETRY_EVENT);
 
 static bool lower_hex(const char *s, size_t n)
 {
@@ -122,14 +126,15 @@ static esp_err_t status_handler(httpd_req_t *r)
     if(!control_get_status(&s))
         return respond(r,"503 Service Unavailable","{\"error\":\"busy\"}");
     storage_status media=storage_get_status();
-    char body[512];
+    char body[640];
     snprintf(body,sizeof(body),"{\"version\":1,\"serial\":\"%s\",\"boot_id\":\"%s\","
         "\"connected\":%s,\"armed\":%s,\"lease_id\":%lu,\"last_seq\":%lu,"
-        "\"ready\":%s,\"result\":\"%s\",\"storage\":\"%s\",\"storage_generation\":%lu,\"media_generation\":%llu,\"storage_bytes\":%lu}",
+        "\"ready\":%s,\"result\":\"%s\",\"storage\":\"%s\",\"storage_generation\":%lu,\"media_generation\":%llu,\"storage_bytes\":%lu,\"storage_boot_detail\":\"%s\"}",
         control_serial(),boot_id,s.connected?"true":"false",s.armed?"true":"false",
         (unsigned long)s.lease_id,(unsigned long)s.seq,s.phase==KEY_IDLE?"true":"false",
         result_name(s.result),storage_phase_name(media.phase),
-        (unsigned long)media.generation,(unsigned long long)media.media_generation,(unsigned long)media.size);
+        (unsigned long)media.generation,(unsigned long long)media.media_generation,(unsigned long)media.size,
+        storage_boot_detail);
     return respond(r,"200 OK",body);
 }
 
@@ -271,21 +276,54 @@ static esp_err_t download_handler(httpd_req_t *r)
     return httpd_resp_send_chunk(r,NULL,0);
 }
 
+static void retry_connect(void)
+{
+    if(wifi_retry_take(&retry,(uint64_t)esp_timer_get_time())){
+        if(esp_wifi_connect()!=ESP_OK){
+            wifi_retry_disconnected(&retry);
+            ESP_LOGW(TAG,"Wi-Fi connection request failed; retry later");
+        }
+    }
+}
+
+static void retry_tick(void *arg)
+{
+    (void)arg;
+    /* Queue full means skip this tick; a later tick will retry. */
+    (void)esp_event_post(LABKVM_WIFI_RETRY_EVENT,0,NULL,0,0);
+}
+
 static void wifi_event(void *arg,esp_event_base_t base,int32_t id,void *data)
 {
     (void)arg;
-    if(base==WIFI_EVENT && id==WIFI_EVENT_STA_START){
-        reconnects=0;
-        if(esp_wifi_connect()!=ESP_OK) ESP_LOGW(TAG,"Wi-Fi connection request failed");
+    if(base==LABKVM_WIFI_RETRY_EVENT){
+        retry_connect();
+    }else if(base==WIFI_EVENT && id==WIFI_EVENT_STA_START){
+        wifi_retry_start(&retry);
+        retry_connect();
     }else if(base==WIFI_EVENT && id==WIFI_EVENT_STA_DISCONNECTED){
         control_force_disarm();
-        if(reconnects<3){++reconnects; (void)esp_wifi_connect();}
+        wifi_retry_disconnected(&retry);
+    }else if(base==WIFI_EVENT && id==WIFI_EVENT_STA_CONNECTED){
+        wifi_retry_connected(&retry);
+    }else if(base==WIFI_EVENT && id==WIFI_EVENT_STA_STOP){
+        wifi_retry_stop(&retry);
+        control_force_disarm();
     }else if(base==IP_EVENT && id==IP_EVENT_STA_GOT_IP){
-        reconnects=0;
         ip_event_got_ip_t *event=data;
         ESP_LOGI(TAG,"LabKVM station IP: " IPSTR,IP2STR(&event->ip_info.ip));
     }else if(base==IP_EVENT && id==IP_EVENT_STA_LOST_IP){
         control_force_disarm();
+        /* DHCP recovery remains with ESP-IDF; no forced disconnect. */
+    }
+}
+
+static void stop_retry(void)
+{
+    if(retry_timer){
+        (void)esp_timer_stop(retry_timer);
+        (void)esp_timer_delete(retry_timer);
+        retry_timer=NULL;
     }
 }
 
@@ -298,8 +336,9 @@ static esp_err_t load_string(nvs_handle_t n,const char *name,char *buf,size_t ca
     return ESP_OK;
 }
 
-esp_err_t labkvm_net_start(void)
+esp_err_t labkvm_net_start(const char *boot_detail)
 {
+    storage_boot_detail=boot_detail;
     // No auto-erasure of NVS if init fails.
     esp_err_t e=nvs_flash_init();
     if(e!=ESP_OK)return e;
@@ -332,7 +371,12 @@ esp_err_t labkvm_net_start(void)
     e=esp_event_handler_register(WIFI_EVENT,ESP_EVENT_ANY_ID,wifi_event,NULL);if(e!=ESP_OK)return e;
     e=esp_event_handler_register(IP_EVENT,ESP_EVENT_ANY_ID,wifi_event,NULL);if(e!=ESP_OK)return e;
 
-    e=esp_wifi_start();if(e!=ESP_OK)return e;
+    e=esp_event_handler_register(LABKVM_WIFI_RETRY_EVENT,0,wifi_event,NULL);if(e!=ESP_OK)return e;
+    const esp_timer_create_args_t args={.callback=retry_tick,.name="wifi-retry",.skip_unhandled_events=true};
+    e=esp_timer_create(&args,&retry_timer);if(e!=ESP_OK)return e;
+    e=esp_timer_start_periodic(retry_timer,LABKVM_WIFI_RETRY_US);
+    if(e!=ESP_OK){stop_retry();return e;}
+    e=esp_wifi_start();if(e!=ESP_OK){stop_retry();return e;}
     uint8_t random[16];
     esp_fill_random(random,sizeof(random)); // Wi-Fi radio entropy enabled
     for(unsigned i=0;i<sizeof(random);++i)snprintf(boot_id+2*i,3,"%02x",(unsigned)random[i]);
@@ -342,7 +386,7 @@ esp_err_t labkvm_net_start(void)
     ssl.httpd.max_uri_handlers=8;
     ssl.httpd.max_open_sockets=3;ssl.httpd.lru_purge_enable=true;
     ssl.httpd.recv_wait_timeout=3;ssl.httpd.send_wait_timeout=3;
-    e=httpd_ssl_start(&server,&ssl);if(e!=ESP_OK){esp_wifi_stop();return e;}
+    e=httpd_ssl_start(&server,&ssl);if(e!=ESP_OK){stop_retry();esp_wifi_stop();return e;}
     const httpd_uri_t uris[]={
         {.uri="/v1/status",.method=HTTP_GET,.handler=status_handler},
         {.uri="/v1/arm",.method=HTTP_POST,.handler=arm_handler},
@@ -354,7 +398,7 @@ esp_err_t labkvm_net_start(void)
     };
     for(unsigned i=0;i<sizeof(uris)/sizeof(uris[0]);++i){
         e=httpd_register_uri_handler(server,&uris[i]);
-        if(e!=ESP_OK){httpd_ssl_stop(server);server=NULL;esp_wifi_stop();return e;}
+        if(e!=ESP_OK){httpd_ssl_stop(server);server=NULL;stop_retry();esp_wifi_stop();return e;}
     }
     return ESP_OK;
 }

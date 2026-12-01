@@ -60,7 +60,7 @@ static void export(uint32_t g)
     storage_poll(true,false,102);expect(STORAGE_EXPORT_PENDING);
     storage_poll(true,true,103);expect(STORAGE_EXPORTED);
     assert(persisted==((uint64_t)g<<1|1));
-    assert(storage_control_allowed());
+    assert(!storage_control_allowed());
     assert(!storage_download_begin(g));
     assert(!storage_upload_begin(g+1,LABKVM_IMAGE_BYTES,digest));
     assert(!tud_msc_test_unit_ready_cb(0)&&sense==6&&asc==0x28);
@@ -81,11 +81,11 @@ static void successful(const char *dir,uint32_t g,uint8_t value)
     assert(tud_msc_scsi_cb(0,sync,NULL,0)==0);
     assert(persisted==((uint64_t)g<<1|1));
     assert(tud_msc_start_stop_cb(0,0,false,true));
-    storage_poll(true,true,104);expect(STORAGE_EXPORTED);
+    storage_poll(true,true,104);expect(STORAGE_EXPORTED);assert(!storage_control_allowed());
     assert(!storage_download_begin(g));
     tud_msc_scsi_complete_cb(0,eject);
     storage_poll(true,true,105);expect(STORAGE_RETURNED);
-    assert(persisted==((uint64_t)g<<1));
+    assert(persisted==((uint64_t)g<<1));assert(storage_control_allowed());
     assert(!storage_download_begin(g+1));
     unsigned before=disarms;
     FILE *f=storage_download_begin(g);assert(f);expect(STORAGE_DOWNLOADING);

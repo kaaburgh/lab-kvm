@@ -16,24 +16,30 @@ static media_journal journal;
 
 void app_main(void)
 {
+    const char *boot_detail="disabled-by-build";
     ESP_LOGI("labkvm", "Development composite firmware: neutral HID, no MSC medium");
 #if CONFIG_LABKVM_TEMBED_PLUS_SD
     esp_err_t sd=board_sd_attach_boot_image();
+    boot_detail=sd==ESP_OK?"legacy-ro-ready":"legacy-ro-unavailable";
     if(sd!=ESP_OK) ESP_LOGW("labkvm","SD image unavailable (%s); MSC stays empty",esp_err_to_name(sd));
 #endif
 #if CONFIG_LABKVM_TEMBED_PLUS_MANAGED_SD
     esp_err_t j=media_journal_open(&journal);
     if(j==ESP_OK&&!journal.dirty&&journal.healthy){
         esp_err_t sd=board_sd_mount_managed();
-        if(sd==ESP_OK)(void)storage_init(LABKVM_SD_DIRECTORY,&journal);
-        else ESP_LOGW("labkvm","Managed SD unavailable (%s)",esp_err_to_name(sd));
+        if(sd==ESP_OK)boot_detail=storage_init(LABKVM_SD_DIRECTORY,&journal)?"ok":"storage-init-failed";
+        else {
+            boot_detail=sd==ESP_ERR_INVALID_STATE?"sd-invalid-state-or-directory":"sd-mount-failed";
+            ESP_LOGW("labkvm","Managed SD unavailable (%s)",esp_err_to_name(sd));
+        }
     }else{
+        boot_detail=j!=ESP_OK?"journal-open-failed":journal.dirty?"journal-dirty":"journal-unhealthy";
         (void)storage_init(LABKVM_SD_DIRECTORY,&journal);
         ESP_LOGW("labkvm","Media journal unavailable or dirty; quarantine");
     }
 #endif
     ESP_ERROR_CHECK(labkvm_usb_boot_init());
-    esp_err_t net=labkvm_net_start();
+    esp_err_t net=labkvm_net_start(boot_detail);
     if(net!=ESP_OK) ESP_LOGW("labkvm","Network disabled (%s)",esp_err_to_name(net));
     for (;;) {
         labkvm_usb_boot_poll();
