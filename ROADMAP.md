@@ -244,3 +244,10 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Status:** Open
 - **Depends on:** LK-M0
 - **Acceptance:** investigate exact partition/bootloader compatibility first; implementation after M4. No flash until backup verified.
+
+### LK-M2B3 — Preflight review #37
+- **Status:** Implemented, validation incomplete
+- **Priority:** Critical
+- **Depends on:** LK-M2B2
+- **Evidence:** SOURCE: [review #37](https://github.com/kaaburgh/lab-kvm/issues/37), one physical runbook, exact Mac FAT smoke, rate-limited same-boot station retry, writable export HID restriction, stable authenticated startup diagnostic. No physical evidence.
+- **Acceptance:** CI and exact Mac gate, then read-only board/backup evidence and first 4 MiB physical report; AP outage and timing tests only after basic physical bring-up. Collect resumption deferred until observed need; no mutation replay or flash automation.

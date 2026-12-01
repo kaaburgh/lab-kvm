@@ -100,7 +100,8 @@ class ReportTests(unittest.TestCase):
             efi = p / "file (test).efi"
             efi.write_bytes(b"MZ" + bytes(range(256)))
             disk = p / "disk (test).img"
-            result = image.create_image(efi, disk, N)
+            result = image.create_image(efi, disk, N, size_mib=4)
+            self.assertEqual(result["bytes"], 4*1024*1024)
             self.assertEqual(result["bytes"], disk.stat().st_size)
             with self.assertRaises(image.ImageError):
                 image.read_report(disk, N) # no fabricated report
