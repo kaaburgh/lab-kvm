@@ -280,13 +280,14 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU3 target the rea
 - **Scope:** Medium; no need to emulate electrical signaling, VBUS loss, suspend, physical SD failure or every USB reset variant. If a necessary nominal transaction cannot be modeled, isolate the gap and do not bypass production invariants to make a test pass.
 
 ### LK-EMU2 — Actual firmware plus OVMF report feedback loop
-- **Status:** Investigation first
+- **Status:** Partially implemented
 - **Priority:** High
-- **Execution:** GATED
+- **Execution:** GATED (offline QEMU/OVMF acquisition in this environment)
 - **Depends on:** LK-EMU1, LK-M4D
-- **Next experiment:** Determine whether the emulator's virtual USB-host transaction interface can be bridged to QEMU USB redirection or another bounded virtual USB device transport. Prove one real OVMF USB enumeration and one real 4 MiB EFI report through the actual emulated LabKVM firmware before building general infrastructure. Reuse the existing host feedback test, resident runner and explicit eject procedure. Keep the existing QMP substitute-controller test as an independent baseline.
+- **Evidence (2026-12-01, SIM/prototype):** a narrow Python USBredir-to-esp-emu co-simulation adapter completed one actual 4 MiB firmware/HTTPS/MSC/report-verifier cycle via an independent protocol client fixture (88.724 s). Actual firmware descriptors, configuration, interrupt and bulk transfers; correct nonce, byte-identical result, no QEMU or EFI execution. Native production probe and eject plus separate simulator-only bootstrap compiled and passed PE checks; bootstrap uses actual LabKVM VID/PID/interface/serial, launches RUN.EFI once from the selected USB volume. See [emulator validation](docs/esp-emu-validation.md).
+- **Next experiment:** acquire offline Debian 13 amd64 QEMU/OVMF/usbredir/GNU-EFI package set (operator collector `prepare_labkvm_qemu.py`); test the real QEMU USB redirection path and first real OVMF report using the production runner and probe/eject. The adapter maps only initial reset to the existing attach reset and explicitly addresses the cosim device; it refuses subsequent resets/cancellation rather than pretending they succeeded. Actual QEMU behavior may require a supported reset mechanism or a different bridge. Keep the existing QMP substitute-controller test independent. No direct mutation of LabKVM's exported image.
 - **Acceptance:** one real OVMF execution/report/eject/HTTPS collection cycle, followed by two sequential generations in one OVMF and ESP boot where the first verified result drives compilation and submission of the second EFI payload. No direct mounting or QMP substitution of the LabKVM-exported image, no bypass of the actual firmware USB path, no hidden reset/replay, and no HID during writable export. Record exact USB bridge limitations and distinguish manual/simulator-only first launch from actual keyboard-driven launch. If a bridge is not feasible, retain LK-EMU1 and document the narrow blocker rather than treating the entire lane as failed.
-- **Slice budget:** 0/2; first real report via bridge, then two-generation feedback.
+- **Slice budget:** 0/2; bounded protocol prototype and BUILD evidence obtained, but the first real OVMF report is not yet demonstrated; then two-generation feedback.
 - **Estimated scope:** Large
 
 ### LK-EMU3 — Reproducible regression runner and compute scaling
