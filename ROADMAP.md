@@ -2,6 +2,8 @@
 
 Priority revision 2026-11-30: structured EFI reports and storage/HID are the critical path. Video capture is optional and lower priority; it is not a gate for report-driven M4. Evidence labels: SOURCE, MOCK, BUILD, SIM, PHYSICAL. No physical validation yet. Software validation below is scoped to the integrated development branch; open PRs are not claimed merged. Historical CI failures are retained but superseded by later successful exact-scope runs.
 
+Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU3 target the real firmware with esp-emu; prioritize the nominal report-driven path over fault injection or emulator development. This is complementary SIM evidence, not a new prerequisite for the first physical session or LK-M2B3. If a physical session is available, retain the first 4 MiB physical report as the highest-priority milestone. No operator procedure or hardware safety gate changes.
+
 ### LK-M0 — Architecture and source audit
 - **Status:** Completed (contract scope)
 - **Depends on:** none
@@ -251,3 +253,42 @@ Priority revision 2026-11-30: structured EFI reports and storage/HID are the cri
 - **Depends on:** LK-M2B2
 - **Evidence:** SOURCE: [review #37](https://github.com/kaaburgh/lab-kvm/issues/37), one physical runbook, exact Mac FAT smoke, rate-limited same-boot station retry, writable export HID restriction, stable authenticated startup diagnostic. No physical evidence.
 - **Acceptance:** CI and exact Mac gate, then read-only board/backup evidence and first 4 MiB physical report; AP outage and timing tests only after basic physical bring-up. Collect resumption deferred until observed need; no mutation replay or flash automation.
+
+### LK-EMU0 — esp-emu feasibility and first firmware USB output
+- **Status:** Investigation first
+- **Priority:** High
+- **Execution:** CLOUD RESEARCH
+- **Depends on:** LK-M2B1, LK-M3B10
+- **Problem / question:** Existing LK-M4D SIM evidence exercises the host and OVMF via a substitute controller, not the actual ESP32-S3 binary, SD driver, TinyUSB device stack or their interaction. Add a firmware-in-the-loop lane while the physical target is unavailable or occupied.
+- **Known evidence:** [Espressif esp-emulator](https://github.com/espressif/esp-emulator) documents ESP32-S3 USB device co-simulation and virtual peripherals; compatibility with the pinned LabKVM build, SPI SD, NVS, network and composite HID/MSC is unverified. Emulator availability, supported host platforms, licensing and redistribution/CI terms are to be checked, not assumed.
+- **Next experiment:** Pin an obtainable emulator version and run a minimal upstream USB example to establish the harness, then boot the actual managed LabKVM artifact with disposable flash/NVS and SPI SD images, synthetic network credentials, and an isolated virtual network/USB host. Produce one actual USB descriptor or HID report from LabKVM through the emulator's USB transaction interface (not a mocked TinyUSB callback). Record exact firmware hash/config, emulator version, command, logs, wall time and blockers. Prefer unchanged firmware; if simulator-only configuration is necessary, list every difference and its evidence impact. Do not copy upstream code or redistribute emulator binaries without a license/provenance decision.
+- **Acceptance:** reproducible acquisition/boot/USB observation and a capability matrix for SPI SD, NVS, HTTPS, HID, MSC and host reset/re-enumeration; or a bounded, evidenced incompatibility with a concrete next experiment. A failed acquisition or demo alone is not evidence that the LabKVM firmware is incompatible. Do not mark the firmware path verified without real output.
+- **Scope:** Small; no QEMU bridge, firmware redesign, physical device, real credentials or new operator actions.
+
+### LK-EMU1 — Firmware-in-the-loop nominal HID and writable media lifecycle
+- **Status:** Open
+- **Priority:** High
+- **Execution:** GATED
+- **Depends on:** LK-EMU0
+- **Problem / question:** Verify the actual firmware rather than merely the storage service callbacks or a mock controller.
+- **Next experiment:** Use the existing host CLI/API and an external virtual USB host against the pinned emulator. Exercise authenticated status and staging of a disposable 4 MiB FAT image; explicitly arm HID only in an allowed phase and verify actual press/release/neutral reports; export the generation, read the image via USB MSC/BOT, verify file hashes, write a known synthetic report/result through MSC, sync and explicitly eject, then collect through HTTPS and verify exact generation, nonce and report bytes. Repeat with a second distinct generation in the same ESP boot. Use the actual host session tooling where applicable; clearly label the synthetic USB-host report as not EFI execution.
+- **Acceptance:** two verified returned generations, actual USB transactions and authenticated network transfer on the ESP32-S3 binary, exact input/output identity and expected state transitions, no reset, no mutation replay, no overlapping FAT ownership, no remote HID during writable export, and neutral HID outside it. Preserve raw/sanitized transaction evidence and exact tool/build versions. Exercise initial composite enumeration, no-medium/capacity changes, and same-boot eject/reinsert as part of the nominal path. Compare against existing MOCK and SIM evidence without conflating them.
+- **Scope:** Medium; no need to emulate electrical signaling, VBUS loss, suspend, physical SD failure or every USB reset variant. If a necessary nominal transaction cannot be modeled, isolate the gap and do not bypass production invariants to make a test pass.
+
+### LK-EMU2 — Actual firmware plus OVMF report feedback loop
+- **Status:** Investigation first
+- **Priority:** High
+- **Execution:** GATED
+- **Depends on:** LK-EMU1, LK-M4D
+- **Next experiment:** Determine whether the emulator's virtual USB-host transaction interface can be bridged to QEMU USB redirection or another bounded virtual USB device transport. Prove one real OVMF USB enumeration and one real 4 MiB EFI report through the actual emulated LabKVM firmware before building general infrastructure. Reuse the existing host feedback test, resident runner and explicit eject procedure. Keep the existing QMP substitute-controller test as an independent baseline.
+- **Acceptance:** one real OVMF execution/report/eject/HTTPS collection cycle, followed by two sequential generations in one OVMF and ESP boot where the first verified result drives compilation and submission of the second EFI payload. No direct mounting or QMP substitution of the LabKVM-exported image, no bypass of the actual firmware USB path, no hidden reset/replay, and no HID during writable export. Record exact USB bridge limitations and distinguish manual/simulator-only first launch from actual keyboard-driven launch. If a bridge is not feasible, retain LK-EMU1 and document the narrow blocker rather than treating the entire lane as failed.
+- **Slice budget:** 0/2; first real report via bridge, then two-generation feedback.
+- **Estimated scope:** Large
+
+### LK-EMU3 — Reproducible regression runner and compute scaling
+- **Status:** Open
+- **Priority:** Medium
+- **Execution:** GATED
+- **Depends on:** LK-EMU1
+- **Acceptance:** documented one-command isolated nominal regression on pinned versions and disposable per-instance flash/SD, unique virtual endpoints/ports and synthetic credentials; report CPU time, wall time, peak RSS, throughput and failure counts for 1/4/8/16 concurrent instances (32 if useful). Integrate into CI if licensing, availability and runtime permit; keep existing native tests fast. Add only bounded ordinary lifecycle cases first (repeat handoff, HID neutral, reconnect or reset only where supported). Explicitly distinguish unsupported emulator behavior from firmware failure; defer destructive fault injection, physical timing/USB electrical validation, virtual-time acceleration and flexe/USB-OTG implementation until a concrete need. LK-EMU2 may later extend the same runner, but is not a prerequisite for firmware-only regression.
+- **Scope:** Medium.
