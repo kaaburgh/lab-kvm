@@ -2,11 +2,11 @@
 """Verify completed receipts only, after ALL processes stopped. Hex SD names."""
 import argparse,hashlib,json,re,subprocess,tempfile
 from pathlib import Path
-p=argparse.ArgumentParser();p.add_argument('result',type=Path);a=p.parse_args();r=a.result.resolve(strict=True)
+p=argparse.ArgumentParser();p.add_argument('result',type=Path);p.add_argument('--require-complete',action='store_true');a=p.parse_args();r=a.result.resolve(strict=True)
 def sha(f):
  with f.open('rb') as s:return hashlib.file_digest(s,'sha256').hexdigest()
 s=json.loads((r/'session/state.json').read_text());rr=s['receipts'];out=[];prev=None;nonces=set()
-assert len(rr)==s['next_step']-1 and s['count']==20
+assert 1<=s['count']<=20 and len(rr)==s['next_step']-1 and len(rr)<=s['count']
 with tempfile.TemporaryDirectory() as td:
  for i,v in enumerate(rr,1):
   g=v['generation'];assert g==i and v['step']==i and v['nonce'] not in nonces;nonces.add(v['nonce'])
@@ -20,6 +20,8 @@ serial=(r/'serial.log').read_text(errors='replace');bridge=(r/'bridge.log').read
 counts={'esp_rom_boots':emu.count('ESP-ROM:esp32s3'),'initial_usb_resets':bridge.count('real attach reset after reclaim'),'usb_configurations':bridge.count('set config 0 1'),'runner_loads':serial.count('LoadImage status: 0000000000000000'),'runner_success_exits':serial.count('StartImage status: 0000000000000000'),'runner_steps':len(re.findall(r'LabKVM step \d+/\d+',serial)),'ejects':serial.count('LabKVM eject sent;')}
 assert counts['esp_rom_boots']==1 and counts['initial_usb_resets']==2 and counts['usb_configurations']==1 and counts['runner_loads']==1
 assert counts['runner_steps']>=len(rr) and counts['ejects']>=len(rr)
-complete=s['phase']=='complete' and len(rr)==20 and (r/'pass').is_file()
-if complete:assert counts['runner_success_exits']==1 and counts['runner_steps']==counts['ejects']==20 and 'FAIL CLOSED' not in bridge and 'Security Policy Violation' not in serial
-print(json.dumps({'complete':complete,'verified_receipts':len(rr),'phase':s['phase'],'expected':20,'counts':counts,'receipts':out},indent=2))
+complete=s['phase']=='complete' and len(rr)==s['count'] and (r/'pass').is_file()
+if complete:assert counts['runner_success_exits']==1 and counts['runner_steps']==counts['ejects']==s['count'] and 'FAIL CLOSED' not in bridge and 'Security Policy Violation' not in serial
+print(json.dumps({'complete':complete,'verified_receipts':len(rr),'phase':s['phase'],'expected':s['count'],'counts':counts,'receipts':out},indent=2))
+
+if a.require_complete and not complete:raise SystemExit(2)

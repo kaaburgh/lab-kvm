@@ -4,7 +4,7 @@ Requires QEMU, OVMF, GNU-EFI, clang/lld-link and the prepared reproduction tree.
 No physical device, no QMP medium injection, no direct mutation of LabKVM media.
 The separate read-only boot disk contains only a simulator bootstrap.
 """
-import argparse, hashlib, json, os, re, shutil, socket, subprocess, sys, time
+import argparse, hashlib, json, os, re, shutil, signal, socket, subprocess, sys, time
 from pathlib import Path
 
 HERE=Path(__file__).resolve().parent
@@ -15,9 +15,17 @@ def main():
     p.add_argument('--ovmf-code',type=Path,default=Path('/usr/share/OVMF/OVMF_CODE_4M.fd'))
     p.add_argument('--ovmf-vars',type=Path,default=Path('/usr/share/OVMF/OVMF_VARS_4M.fd'))
     p.add_argument('--qemu',default='qemu-system-x86_64')
-    p.add_argument('--probe',choices=('probe.efi','probe-native.efi'),required=True)
+    p.add_argument('--probe',choices=('probe-native.efi',),required=True)
     p.add_argument('--icount',help='optional QEMU virtual clock configuration')
-    p.add_argument('--count',type=int,choices=range(1,21),default=20);a=p.parse_args();work=a.work.resolve(strict=True);r=work/'results/long20'
+    p.add_argument('--count',type=int,choices=range(1,21),default=20)
+    p.add_argument('--emu-timeout',type=int,default=2400,help='outer simulator lifetime in wall seconds')
+    p.add_argument('--wall-budget',type=int,default=2100,help='soft wall budget; stop only between verified steps')
+    p.add_argument('--min-step-budget',type=int,default=120)
+    p.add_argument('--stop-file',type=Path,help='optional request to stop at the next verified boundary')
+    a=p.parse_args();work=a.work.resolve(strict=True);r=work/'results/long20'
+    if not __debug__:p.error('assertions must be enabled')
+    if not 0<a.min_step_budget<a.wall_budget<a.emu_timeout:p.error('require 0 < min-step-budget < wall-budget < emu-timeout')
+    if a.stop_file and a.stop_file.exists():p.error('stop-file must initially be absent')
     if r.exists():p.error('fresh result directory required; never replay a failed session')
     code=a.ovmf_code.resolve(strict=True);vars_=a.ovmf_vars.resolve(strict=True)
     env=dict(os.environ,PYTHONPATH=f'{work}/src/host:{work}/upstream/tools:{work}/wheels',PATH=f'{work}/tools/usr/bin:{work}/tools/usr/sbin:'+os.environ['PATH'])
@@ -53,7 +61,7 @@ def main():
     hp,up,rp=[s.getsockname()[1] for s in sockets]
     for s in sockets:s.close()
     commands={
-      'emu':[work/'emu/esp-emu-1.3.0-x86_64-unknown-linux-gnu/esp-emu','--chip','esp32s3','--firmware',r/'flash.bin','--sd',f'{r}/sd.img,cs=13','--net',f'user,restrict=yes,net=192.168.4.0/24,hostfwd=tcp:127.0.0.1:{hp}-:443','--wifi-ssid','labkvm-sim','--wifi-password','synthetic-only-12345','--wifi-auth','wpa2-psk','--cosim-tcp',f'127.0.0.1:{up}','--usb-host','builtin','--timeout','1600s'],
+      'emu':[work/'emu/esp-emu-1.3.0-x86_64-unknown-linux-gnu/esp-emu','--chip','esp32s3','--firmware',r/'flash.bin','--sd',f'{r}/sd.img,cs=13','--net',f'user,restrict=yes,net=192.168.4.0/24,hostfwd=tcp:127.0.0.1:{hp}-:443','--wifi-ssid','labkvm-sim','--wifi-password','synthetic-only-12345','--wifi-auth','wpa2-psk','--cosim-tcp',f'127.0.0.1:{up}','--usb-host','builtin','--timeout',f'{a.emu_timeout}s'],
       'bridge':[sys.executable,'-u',work/'usbredir_probe.py',str(up),str(rp)],
       'qemu':[a.qemu,'-machine','q35,accel=tcg','-m','256','-nodefaults','-display','none','-vga','std','-serial',f'file:{r}/serial.log','-monitor','none','-no-reboot','-nic','none','-qmp','unix:qmp.sock,server=on,wait=off','-drive',f'if=pflash,unit=0,format=raw,readonly=on,file={code}','-drive','if=pflash,unit=1,format=raw,file=vars.fd','-drive','if=none,id=bootstrap,format=raw,readonly=on,file=boot.img','-device','virtio-blk-pci,drive=bootstrap,bootindex=1','-device','qemu-xhci,id=xhci','-chardev',f'socket,id=redir,host=127.0.0.1,port={rp}','-device','usb-redir,bus=xhci.0,chardev=redir,id=labkvm']}
     if a.icount:commands['qemu'] += ['-icount',a.icount]
@@ -68,6 +76,11 @@ def main():
     def status():return control.request(f'https://127.0.0.1:{hp}',r/'synthetic/device.pem',r/'synthetic/token.txt','/v1/status',timeout=10)
     def qmp_cmd(msg):
         qmp.sendall(json.dumps(msg).encode()+b'\n')
+    # SIGTERM from a runner timeout is not a successful boundary stop. Raise
+    # through finally so subprocesses are reaped even if a step is in flight.
+    def interrupted(signum,frame):
+        raise InterruptedError(f'interrupted by signal {signum}')
+    signal.signal(signal.SIGTERM,interrupted)
     try:
         launch('emu');launch('bridge');time.sleep(2);alive();launch('qemu')
         # QEMU does the actual USB enumeration; never attach a second USB host.
@@ -85,6 +98,15 @@ def main():
         state=r/'session';session.initialize(state,*args,s['serial'],a.count,timeout=30,approved=True,boot_id=s['boot_id'])
         previous=None
         for g in range(1,a.count+1):
+            remaining=a.wall_budget-(time.monotonic()-started)
+            if remaining<a.min_step_budget or (a.stop_file and a.stop_file.exists()):
+                # No mutation of the next generation has occurred. Verify the
+                # stock state, and distinguish this from a complete test.
+                saved=session.show(state)
+                assert saved['phase']=='ready' and saved['next_step']==g
+                (r/'boundary-stop.json').write_text(json.dumps({'completed':g-1,'remaining_wall_s':remaining,'phase':saved['phase']})+'\n')
+                print('BOUNDARY STOP',g-1,'of',a.count,flush=True)
+                return 2
             t=time.monotonic(); probe=r/a.probe
             if previous is not None:
                 src=(uefi/'probe_native.c').read_text().replace('char data[256]','char data[512]')
@@ -123,4 +145,4 @@ def main():
                 except subprocess.TimeoutExpired:proc.kill();proc.wait()
         for f in logs.values():f.close()
 
-if __name__=='__main__':main()
+if __name__=='__main__':sys.exit(main())
