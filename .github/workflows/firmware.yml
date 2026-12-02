@@ -125,6 +125,7 @@ jobs:
       - run: |
           /tmp/labkvm-venv/bin/python tests/esp_emu/run_ovmf.py --repo "$GITHUB_WORKSPACE" --artifact "$GITHUB_WORKSPACE/managed-artifact" --commit "$GITHUB_SHA" --work /tmp/labkvm-ovmf-ci
       - run: /tmp/labkvm-venv/bin/python tests/esp_emu/bridge_boundary.py --work /tmp/labkvm-ovmf-ci
+      - run: /tmp/labkvm-venv/bin/python tests/esp_emu/ovmf_hid_test.py --work /tmp/labkvm-ovmf-ci --qemu qemu-system-x86_64 --ovmf-code /usr/share/OVMF/OVMF_CODE_4M.fd --ovmf-vars /usr/share/OVMF/OVMF_VARS_4M.fd
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -140,3 +141,8 @@ jobs:
             /tmp/labkvm-ovmf-ci/results/boundary-*/verified.json
             /tmp/labkvm-ovmf-ci/results/boundary-*/bridge.log
             /tmp/labkvm-ovmf-ci/results/boundary-*/emu.log
+            /tmp/labkvm-ovmf-ci/results/ovmf-hid/verified.json
+            /tmp/labkvm-ovmf-ci/results/ovmf-hid/serial.log
+            /tmp/labkvm-ovmf-ci/results/ovmf-hid/bridge.log
+            /tmp/labkvm-ovmf-ci/results/ovmf-hid/emu.log
+            /tmp/labkvm-ovmf-ci/results/ovmf-hid/qemu.log

@@ -2,7 +2,7 @@
 
 Priority revision 2026-11-30: structured EFI reports and storage/HID are the critical path. Video capture is optional and lower priority; it is not a gate for report-driven M4. Evidence labels: SOURCE, MOCK, BUILD, SIM, PHYSICAL. No physical validation yet. Software validation below is scoped to the integrated development branch; open PRs are not claimed merged. Historical CI failures are retained but superseded by later successful exact-scope runs.
 
-Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU3 target the real firmware with esp-emu; prioritize the nominal report-driven path over fault injection or emulator development. This is complementary SIM evidence, not a new prerequisite for the first physical session or LK-M2B3. If a physical session is available, retain the first 4 MiB physical report as the highest-priority milestone. No operator procedure or hardware safety gate changes.
+Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the real firmware with esp-emu; prioritize the nominal report-driven path over fault injection or emulator development. This is complementary SIM evidence, not a new prerequisite for the first physical session or LK-M2B3. If a physical session is available, retain the first 4 MiB physical report as the highest-priority milestone. No operator procedure or hardware safety gate changes.
 
 ### LK-M0 — Architecture and source audit
 - **Status:** Completed (contract scope)
@@ -194,24 +194,27 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU3 target the rea
 - **Acceptance:** first verify exact physical MSC teardown and targeted reconnect with disposable media; 20 successive different nonce runs with no reboot on each target; record write/flush, reset behavior and HID availability. Full USB reconnect only as separate read-only diagnostic, not writable fallback. See hardware validation.
 
 ### LK-M4A — Host-side explicit resident session orchestration
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M3C5
 - **Evidence:** [CI 46476834511](https://github.com/kaaburgh/lab-kvm/actions/runs/46476834511) — BUILD/MOCK: host session tests passed in UEFI workflow; macOS matrix queued. Historical source/evidence: SOURCE/MOCK: local exclusive session state, durable inflight-before-upload, controller identity and generation checks, verified return before advancing; no HID injection, no automatic recovery. See [host session](docs/host-session.md).
+- **Evidence (2026-12-02, BUILD/MOCK/SIM):** latest host matrix 46850417997 and Debian 13 UEFI 46852669839 pass including session lock, ambiguous upload, wrong boot, external generation, no replay and two steps; actual firmware/OVMF two-generation session CI 46852315524 passes. Physical gates remain separate.
 - **Acceptance:** two-step transport mock, ambiguous upload and report failure cannot replay, boot/generation mismatch and local concurrency refused; physical end-to-end remains LK-M4.
 
 ### LK-M4B — Verified EFI result artifacts
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M4A
 - **Evidence:** [CI 46478489314](https://github.com/kaaburgh/lab-kvm/actions/runs/46478489314) — SIM: actual result text extracted and capacity verified; digest mismatch and missing requested file tests; macOS matrix queued. Historical source/evidence: SOURCE: exact explicit bounded 8.3 result files extracted from the same verified FAT snapshot; actual probe writes UEFI revision/firmware revision/block geometry before completion report; real OVMF extraction test. See [result artifacts](docs/result-artifacts.md).
+- **Evidence (2026-12-02, BUILD/MOCK/SIM):** latest Debian 13 UEFI 46852669839 pass including digest mismatch and missing requested artifact tests; actual firmware/OVMF CI 46852315524 verifies nonempty real native results, geometry, nonce and previous digest. Physical gates remain separate.
 - **Acceptance:** actual nonempty result file matching nonce and virtual capacity; no wildcard/path/overwrite, missing result prevents step advance; physical end-to-end remains separate.
 
 ### LK-M4C — Split submission, collection and endpoint binding
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** Critical
 - **Depends on:** LK-M4A, LK-M4B
 - **Evidence:** [CI 46479017340](https://github.com/kaaburgh/lab-kvm/actions/runs/46479017340) — BUILD/MOCK: 39 tests passed; Linux host and firmware passed; macOS queued. Historical source/evidence: SOURCE: explicit approved boot/serial, endpoint and CA binding, pinned eject helper, durable submitted/collecting phases, split submit/collect with no remote mutation replay; existing result extraction retained. See [host session](docs/host-session.md).
+- **Evidence (2026-12-02, BUILD/MOCK/SIM):** latest Debian 13 UEFI 46852669839 passes endpoint CA change, explicit approval, lost export response, split pending collect and no replay, wrong report and boot/generation mismatch; actual two-step candidate session CI 46852315524 passes. Physical gates remain separate.
 - **Acceptance:** pending read-only collect can be repeated; lost export response cannot be collected or retried; exact returned generation and artifacts before advance; host tests and physical gate.
 
 ### LK-M4D — Host-to-OVMF feedback integration
@@ -222,10 +225,11 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU3 target the rea
 - **Acceptance:** two dynamically submitted images with different binaries and sizes, actual nonce/results, no reset or USB-device removal, exact mutation counts; CI and physical validation separate.
 
 ### LK-M4E — Explicit resident wait budget
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** High
 - **Depends on:** LK-M4C, LK-M4D
 - **Evidence:** [CI 46480085784](https://github.com/kaaburgh/lab-kvm/actions/runs/46480085784) — SIM/BUILD: 40 tests, v2 budget mismatch rejection and actual feedback path passed; firmware passed. Historical source/evidence: SOURCE: bounded 10–1800 reconnect attempts, fixed first-generation budget and matching subsequent marker; v1 compatibility, v2 negative mismatch experiment; host default 600. See [resident runner](docs/resident-runner.md).
+- **Evidence (2026-12-02, BUILD/MOCK/SIM):** latest Debian 13 and Ubuntu UEFI workflow 46852669839 passes reconnect budget validation and existing actual OVMF feedback suite; actual firmware/OVMF candidate CI 46852315524 passes with default 600 attempts, no wall-clock guarantee. Physical gates remain separate.
 - **Acceptance:** reject out-of-range or changed budget before execution, retain actual host/OVMF feedback path, no wall-clock guarantee or hidden retry.
 
 ### LK-M4F — Native cross-platform EFI payload build
@@ -287,6 +291,7 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU3 target the rea
 - **Depends on:** LK-EMU1, LK-M4D
 - **Evidence (2026-12-01, SIM/prototype):** a narrow Python USBredir-to-esp-emu co-simulation adapter completed one actual 4 MiB firmware/HTTPS/MSC/report-verifier cycle via an independent protocol client fixture (88.724 s). Actual firmware descriptors, configuration, interrupt and bulk transfers; correct nonce, byte-identical result, no QEMU or EFI execution. Native production probe and eject plus separate simulator-only bootstrap compiled and passed PE checks; bootstrap uses actual LabKVM VID/PID/interface/serial, launches RUN.EFI once from the selected USB volume. See [emulator validation](docs/esp-emu-validation.md).
 - **Evidence (2026-12-02, SIM/runtime):** operator QEMU bundle verified, QEMU 10.0.13, OVMF 2025.02, GNU-EFI 3.0.18, esp-emu 1.3.0, unchanged managed firmware at `eb1c5618`. Single real 4 MiB native EFI probe/report/eject/stock host collect PASS. Real QEMU requests two initial resets; builtin host release/reclaim causes actual attach reset, configuration 0 checked before address assignment. Configured reset remains unsupported/fail-closed. A wall-clock two-generation attempt failed safely on USB descriptor timeout during staging; using QEMU `-icount shift=0,sleep=on` without weakening identity checks, subsequent actual 4/8 MiB feedback loop PASS in 246.025 s, first receipt at 95.537 s. Second native payload compiled only after first verified result, embeds exact first artifact hash and validates doubled capacity, distinct nonce, final `complete`; one ROM boot, one USB configuration, two initial real resets, one resident runner start. Offline SD input/output copies independently match both host receipt digests. No QMP media injection or synthetic EFI report. Simulator bootstrap is separate read-only boot disk, not keyboard-driven launch. GNU-EFI compatibility fixes retain `.rodata` and permit explicit MS ABI flag; independent existing QMP baseline passed; Debian 13 CI added, outcome pending. See [emulator validation](docs/esp-emu-validation.md).
+- **Additional evidence (2026-12-02, local SIM):** actual authenticated HID arm/key/disarm through stock firmware and USBredir to real OVMF ConIn, one lowercase a received, release/neutral observed, same boot and final disarmed/idle with generation zero, no QMP input. Simulator-only probe source added to Git and isolated CI step added (remote HID pending). Not proof of keyboard-driven initial RUN.EFI launch or physical BIOS entry.
 - **Remaining limitations:** bridge is a narrow full-speed USBredir prototype; postconfiguration reset and in-flight/unknown cancellation fail closed; late cancellation only of completed descriptor request is tolerated, old packet IDs cleared on reuse/reset. Timing and reliability not physical evidence. Source and logs packaged for operator, reusable harness/actual candidate CI tracked under LK-EMU3.
 - **Acceptance:** one real OVMF execution/report/eject/HTTPS collection cycle, followed by two sequential generations in one OVMF and ESP boot where the first verified result drives compilation and submission of the second EFI payload. No direct mounting or QMP substitution of the LabKVM-exported image, no bypass of the actual firmware USB path, no hidden reset/replay, and no HID during writable export. Record exact USB bridge limitations and distinguish manual/simulator-only first launch from actual keyboard-driven launch. If a bridge is not feasible, retain LK-EMU1 and document the narrow blocker rather than treating the entire lane as failed.
 - **Slice budget:** 2/2; both actual runtime slices verified.
