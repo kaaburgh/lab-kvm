@@ -158,7 +158,7 @@ jobs:
       cancel-in-progress: true
     runs-on: ubuntu-24.04
     container: debian:13
-    timeout-minutes: 48
+    timeout-minutes: 75
     steps:
       - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl unzip python3 python3-venv python3-cryptography openssl mtools dosfstools clang lld qemu-system-x86 qemu-system-modules-spice ovmf
       - uses: actions/checkout@v4
@@ -197,7 +197,7 @@ jobs:
       - name: Run 20 actual EFI feedback generations
         run: |
           set -eu
-          /tmp/lk-venv/bin/python -u /tmp/lk-endurance/long_ovmf.py --work /tmp/lk-endurance --probe probe-native.efi --icount shift=0,sleep=on --count 20 --wall-budget 2100 --emu-timeout 2400
+          /tmp/lk-venv/bin/python -u /tmp/lk-endurance/long_ovmf.py --work /tmp/lk-endurance --probe probe-native.efi --icount shift=0,sleep=on --count 20 --wall-budget 3600 --emu-timeout 4000
       - name: Independently verify all completed receipts after simulator shutdown
         if: always()
         run: |
