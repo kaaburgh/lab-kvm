@@ -124,6 +124,7 @@ jobs:
           python3 -m venv --system-site-packages /tmp/labkvm-venv
       - run: |
           /tmp/labkvm-venv/bin/python tests/esp_emu/run_ovmf.py --repo "$GITHUB_WORKSPACE" --artifact "$GITHUB_WORKSPACE/managed-artifact" --commit "$GITHUB_SHA" --work /tmp/labkvm-ovmf-ci
+      - run: /tmp/labkvm-venv/bin/python tests/esp_emu/bridge_boundary.py --work /tmp/labkvm-ovmf-ci
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -136,3 +137,6 @@ jobs:
             /tmp/labkvm-ovmf-ci/results/ovmf-two/bridge.log
             /tmp/labkvm-ovmf-ci/results/ovmf-two/qemu.log
             /tmp/labkvm-ovmf-ci/results/ovmf-two/session/artifacts-*/RESULT.TXT
+            /tmp/labkvm-ovmf-ci/results/boundary-*/verified.json
+            /tmp/labkvm-ovmf-ci/results/boundary-*/bridge.log
+            /tmp/labkvm-ovmf-ci/results/boundary-*/emu.log

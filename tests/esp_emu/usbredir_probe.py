@@ -145,6 +145,9 @@ class Bridge:
         if len(p)<10:raise ProtocolError('short control')
         ep,req,rt,_,val,idx,n=struct.unpack_from('<BBBBHHH',p);data=p[10:]
         if ep!=(rt&128) or len(data)!=(0 if rt&128 else n):raise ProtocolError('control direction/length')
+        # QEMU handles address locally and sends dedicated config/alt messages.
+        # Never allow raw controls to bypass the bridge's state accounting.
+        if (rt,req) in ((0,5),(0,9),(1,11)):raise ProtocolError('use dedicated state transition, not raw control')
         start=time.monotonic()
         st,b,sent=self.c.ctrl(rt,req,val,idx,n,data)
         if rt==0x80 and req==6:print("descriptor response",ident,hex(val),st,len(b),round(time.monotonic()-start,6),flush=True)
