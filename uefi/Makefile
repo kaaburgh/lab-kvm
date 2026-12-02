@@ -4,9 +4,12 @@ LD := ld
 OBJCOPY := objcopy
 EFI_INC ?= /usr/include/efi
 EFI_LIB ?= /usr/lib
-CFLAGS := -I$(EFI_INC) -I$(EFI_INC)/x86_64 -I$(EFI_INC)/protocol -fpic -ffreestanding -fshort-wchar -mno-red-zone -fno-stack-protector -fno-strict-aliasing -DEFI_FUNCTION_WRAPPER -Wall -Wextra -Werror
+# Match the installed libefi ABI. Debian 13 GNU-EFI 3.0.18 uses
+# EFI_ABI_FLAGS=-DGNU_EFI_USE_MS_ABI; clean rebuild when changing flags.
+EFI_ABI_FLAGS ?= -DEFI_FUNCTION_WRAPPER
+CFLAGS := -I$(EFI_INC) -I$(EFI_INC)/x86_64 -I$(EFI_INC)/protocol -fpic -ffreestanding -fshort-wchar -mno-red-zone -fno-stack-protector -fno-strict-aliasing $(EFI_ABI_FLAGS) -Wall -Wextra -Werror
 LDFLAGS := -nostdlib -znocombreloc -T $(EFI_LIB)/elf_x86_64_efi.lds -shared -Bsymbolic -L$(EFI_LIB)
-SECTIONS := -j .text -j .sdata -j .data -j .dynamic -j .dynsym -j .rel -j .rela -j .reloc
+SECTIONS := -j .text -j .sdata -j .data -j .rodata -j .dynamic -j .dynsym -j .rel -j .rela -j .reloc
 
 .PHONY: all clean
 all: build/probe.efi build/probe-sim.efi
