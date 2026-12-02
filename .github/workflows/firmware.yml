@@ -91,6 +91,7 @@ jobs:
         with:
           name: labkvm-esp32s3-managed-sd-UNFLASHED
           path: managed-artifact
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: python3 -m venv --system-site-packages /tmp/labkvm-venv
       - run: |
           /tmp/labkvm-venv/bin/python tests/esp_emu/prepare_ci.py --repo "$GITHUB_WORKSPACE" --artifact "$GITHUB_WORKSPACE/managed-artifact" --commit "$GITHUB_SHA" --work /tmp/labkvm-esp-emu-ci --workers 1
