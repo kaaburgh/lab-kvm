@@ -46,7 +46,7 @@ jobs:
       EFI_ABI_FLAGS: -DGNU_EFI_USE_MS_ABI
       PYTHONPATH: host
     steps:
-      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates gcc make binutils gnu-efi mtools qemu-system-x86 ovmf clang lld python3 python3-cryptography openssl
+      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates gcc libc6-dev make binutils gnu-efi mtools qemu-system-x86 ovmf clang lld python3 python3-cryptography openssl
       - uses: actions/checkout@v4
       - run: dpkg-query -W gnu-efi mtools qemu-system-x86 ovmf
       - run: make -C uefi all eject test-eject runner runner-sim test-native-payload
