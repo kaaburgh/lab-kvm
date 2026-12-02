@@ -5,7 +5,7 @@ from pathlib import Path
 root=Path(__file__).resolve().parent
 os.chdir(root)
 env=dict(os.environ,PYTHONPATH=f'{root}/src/host:{root}/upstream/tools:{root}/wheels',PATH=f'{root}/tools/usr/bin:{root}/tools/usr/sbin:'+os.environ['PATH'])
-p=argparse.ArgumentParser();p.add_argument('workers',type=int,choices=(1,2,4,8,16,32));p.add_argument('--tag',required=True);p.add_argument('--mode',choices=('single','boot'),default='single');a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('workers',type=int,choices=(1,2,4,8,16,32));p.add_argument('--tag',required=True);p.add_argument('--mode',choices=('single','boot'),default='single');p.add_argument('--size-mib',type=int,choices=(4,8,16,32,64),default=4);p.add_argument('--outer-timeout',type=int,choices=range(550,1801),default=550);a=p.parse_args()
 base=root/'results'/a.tag;base.mkdir(mode=0o700)
 # Reserve ephemeral loopback ports simultaneously, release just before launching.
 ports=[]
@@ -22,15 +22,15 @@ def proc_sample(pid):
  except (OSError,StopIteration,IndexError):return 0,0
 def run(i):
  r=base/f'i{i:02d}';hp,up=portnums[2*i:2*i+2];t=time.monotonic();cpu=peak=0;host=None
- cmd=[str(root/'emu/esp-emu-1.3.0-x86_64-unknown-linux-gnu/esp-emu'),'--chip','esp32s3','--firmware',str(r/'flash.bin'),'--sd',f'{r}/sd.img,cs=13','--net',f'user,restrict=yes,net=192.168.4.0/24,hostfwd=tcp:127.0.0.1:{hp}-:443','--wifi-ssid','labkvm-sim','--wifi-password','synthetic-only-12345','--wifi-auth','wpa2-psk','--cosim-tcp',f'127.0.0.1:{up}','--usb-host','cosim','--timeout','600s']
+ cmd=[str(root/'emu/esp-emu-1.3.0-x86_64-unknown-linux-gnu/esp-emu'),'--chip','esp32s3','--firmware',str(r/'flash.bin'),'--sd',f'{r}/sd.img,cs=13','--net',f'user,restrict=yes,net=192.168.4.0/24,hostfwd=tcp:127.0.0.1:{hp}-:443','--wifi-ssid','labkvm-sim','--wifi-password','synthetic-only-12345','--wifi-auth','wpa2-psk','--cosim-tcp',f'127.0.0.1:{up}','--usb-host','cosim','--timeout',f'{a.outer_timeout+50}s']
  with (r/'emu.log').open('w') as el,(r/'host.log').open('w') as hl:
   emu=subprocess.Popen(cmd,stdout=el,stderr=subprocess.STDOUT,env=dict(env,RUST_LOG='info'))
   try:
    # Wait for the TCP listener without claiming the co-sim USB port.
    time.sleep(2)
    test='boot_test.py' if a.mode=='boot' else 'session_test.py'
-   host=subprocess.Popen([sys.executable,'-u',str(root/test),str(r),str(hp),str(up),'single'],env=env,stdout=hl,stderr=subprocess.STDOUT)
-   while host.poll() is None and time.monotonic()-t<550:
+   host=subprocess.Popen([sys.executable,'-u',str(root/test),str(r),str(hp),str(up),'single',str(a.size_mib)],env=env,stdout=hl,stderr=subprocess.STDOUT)
+   while host.poll() is None and time.monotonic()-t<a.outer_timeout:
     c,m=proc_sample(emu.pid);cpu=max(cpu,c);peak=max(peak,m);time.sleep(.2)
    if host.poll() is None:host.kill();host.wait()
    c,m=proc_sample(emu.pid);cpu=max(cpu,c);peak=max(peak,m)
@@ -43,5 +43,5 @@ def run(i):
     except subprocess.TimeoutExpired:emu.kill();emu.wait()
  (r/'metrics.json').write_text(json.dumps(result,indent=2)+'\n');print(result,flush=True);return result
 with concurrent.futures.ThreadPoolExecutor(max_workers=a.workers) as pool:rs=list(pool.map(run,range(a.workers)))
-summary={'workers':a.workers,'mode':a.mode,'batch_wall_s':round(time.monotonic()-clock,3),'pass':sum(x['pass'] for x in rs),'instances':rs}
+summary={'workers':a.workers,'mode':a.mode,'size_mib':a.size_mib,'batch_wall_s':round(time.monotonic()-clock,3),'pass':sum(x['pass'] for x in rs),'instances':rs}
 (base/'summary.json').write_text(json.dumps(summary,indent=2)+'\n');print(json.dumps(summary),flush=True);sys.exit(0 if summary['pass']==a.workers else 1)

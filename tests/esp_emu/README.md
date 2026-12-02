@@ -34,3 +34,15 @@ The OVMF job also runs the independent protocol boundary fixture on three fresh 
 ```
 
 This command uses an existing prepared tree; each case requires its own absent result directory, and no existing session is replayed.
+
+
+## Optional larger firmware-only media tests
+
+After preparing an isolated tree, run its bench.py with a fresh tag, e.g.:
+
+```sh
+/tmp/labkvm-venv/bin/python /tmp/labkvm-esp-emu-ci/bench.py 1 --tag sixteen --size-mib 16 --outer-timeout 1200
+/tmp/labkvm-venv/bin/python /tmp/labkvm-esp-emu-ci/bench.py 1 --tag thirtytwo --size-mib 32 --outer-timeout 1200
+```
+
+Default CI remains 4 MiB. The outer wall budget only controls test/emu lifetime, not production transfer timeouts. Both 16 and 32 MiB passed locally with full USB reads and exact returns; 64 MiB real-emulator path unverified, may exceed production deadline in emulation. In offline extracted environments ensure mtools and mkfs.fat are on PATH. The test writes synthetic reports, not EFI execution. Separately, the OVMF CI now checks one real authenticated HID key and neutral release reaching ConIn on an idle virtual board; no writable media or QMP input. Remote HID outcome is distinct from the locally verified probe.

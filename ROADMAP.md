@@ -168,10 +168,11 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Acceptance:** actual OVMF driver teardown and successful BOT sync/eject; exact QMP tray event, actual nonce report, wrong identity has no eject; no physical claims.
 
 ### LK-M3C3 — Bounded variable image sizes
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** High
 - **Depends on:** LK-M3B10, LK-M3C2
 - **Evidence:** [CI 46474282186](https://github.com/kaaburgh/lab-kvm/actions/runs/46474282186) — SIM: all five sizes boot/report/eject; firmware 46474282222 passed. Linux host tests passed; macOS matrix queued. Historical source/evidence: SOURCE: exact allowed sizes across offline FAT, transfer, storage service and EFI identity; CI covers every size in OVMF and smaller real-file lifecycle. See [image sizes](docs/image-sizes.md).
+- **Evidence (2026-12-02, local SIM):** actual managed firmware eb1c5618 and esp-emu 1.3.0, independent virtual USB host with full sector reads, synthetic nonce report write/readback, sync/eject, stock authenticated HTTPS return and separate SD input/output digest check after shutdown. 16 MiB PASS 333.034 s (full USB read 39.869 s), 32 MiB PASS 655.246 s (80.611 s); fresh default 4 MiB regression PASS 96.194 s (11.417 s). Only outer harness wall budget extended for larger tests; no production timeout changes, no actual EFI execution in these three size tests. Earlier actual OVMF feedback covers 4/8 MiB. 64 MiB verified in prior OVMF and host C integration tests, not yet through real esp-emu USB/TLS; physical throughput unmeasured. Existing Mac host matrix 46850417997 passed. Parameterized harness source retained.
 - **Acceptance:** reject unsupported lengths, no partial download, actual capacity and same-size returned image; physical performance separate.
 
 ### LK-M3C4 — OVMF same-session targeted reconnect

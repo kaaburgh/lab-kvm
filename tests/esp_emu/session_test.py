@@ -2,6 +2,9 @@ import sys,time,json,struct,hashlib,traceback,subprocess,threading,queue
 from pathlib import Path
 from cosim_tcp import wire
 from lab_kvm import control,storage,session,image
+size_mib=int(sys.argv[5]) if len(sys.argv)>5 else 4
+assert size_mib in (4,8,16,32,64)
+sectors=size_mib*2048
 r=Path(sys.argv[1]).resolve(); base=r/'synthetic'; args=(f'https://127.0.0.1:{sys.argv[2]}',base/'device.pem',base/'token.txt'); negative=sys.argv[4]=='negative'; count=1 if sys.argv[4]=='single' else 2; t=time.monotonic()
 def log(*v): print(round(time.monotonic()-t,3),*v,flush=True)
 # Wall-clock budget only: leave emulated transfer timing unchanged.
@@ -88,7 +91,7 @@ log('session initialized',init)
 for gen in range(1,2 if negative else count+1):
  g=r/f'g{gen}';g.mkdir()
  log('submit start',gen)
- sub=session.submit(state,*args,r/'probe.efi',r/'eject.efi',r/'runner.efi' if gen==1 else None,timeout=30,artifact_names=['RESULT.TXT'])
+ sub=session.submit(state,*args,r/'probe.efi',r/'eject.efi',r/'runner.efi' if gen==1 else None,timeout=30,size_mib=size_mib,artifact_names=['RESULT.TXT'])
  log('submit',sub);assert sub['phase']=='submitted' and sub['generation']==gen
  path=state/sub['input'];original=path.read_bytes()
  for i in range(60):
@@ -104,11 +107,11 @@ for gen in range(1,2 if negative else count+1):
   if code==0:break
   log('sense',scsi(bytes([3,0,0,0,18,0]),18)[1].hex())
  else:raise RuntimeError('not ready')
- cap=scsi(bytes([0x25])+bytes(9),8)[1];assert struct.unpack('>II',cap)==(8191,512)
+ cap=scsi(bytes([0x25])+bytes(9),8)[1];assert struct.unpack('>II',cap)==(sectors-1,512)
  def rd(lba,n):return scsi(struct.pack('>BBIBHB',0x28,0,lba,0,n,0),n*512)[1]
  def wr(lba,data):return scsi(struct.pack('>BBIBHB',0x2a,0,lba,0,len(data)//512,0),write=data)
  read_start=time.monotonic(); received=bytearray()
- for lba in range(0,8192,8):received.extend(rd(lba,8))
+ for lba in range(0,sectors,8):received.extend(rd(lba,8))
  assert received==original
  expected=g/'expected.img';expected.write_bytes(received)
  log('USB full read verified',hashlib.sha256(received).hexdigest(),time.monotonic()-read_start)
@@ -119,7 +122,7 @@ for gen in range(1,2 if negative else count+1):
  (g/'result.txt').write_text(f'SYNTHETIC USB host report; generation={gen}; nonce={nonce}\n')
  subprocess.run(['mcopy','-i',str(expected),str(g/'report.txt'),'::REPORT.TXT'],check=True)
  subprocess.run(['mcopy','-i',str(expected),str(g/'result.txt'),'::RESULT.TXT'],check=True)
- modified=expected.read_bytes();changes=[i for i in range(8192) if original[i*512:(i+1)*512]!=modified[i*512:(i+1)*512]];log('changed sectors',changes)
+ modified=expected.read_bytes();changes=[i for i in range(sectors) if original[i*512:(i+1)*512]!=modified[i*512:(i+1)*512]];log('changed sectors',changes)
  for i in changes:
   assert rd(i,1)==original[i*512:(i+1)*512];wr(i,modified[i*512:(i+1)*512]);assert rd(i,1)==modified[i*512:(i+1)*512]
  scsi(bytes([0x35])+bytes(9));scsi(bytes([0x1b,0,0,0,2,0]));log('sync and eject succeeded')
