@@ -233,6 +233,7 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU3 target the rea
 - **Priority:** High
 - **Depends on:** LK-M4B, LK-M4D
 - **Evidence:** [CI 46480624797](https://github.com/kaaburgh/lab-kvm/actions/runs/46480624797) — BUILD/SIM: initial native x64 PE/COFF build and dynamic native second payload passed; final protocol regression suite pending, Mac build unverified. Historical source/evidence: SOURCE: narrow freestanding payload SDK, LLVM PE/COFF build script, nonce/result writer, actual native second payload in OVMF feedback test. See [native payload](docs/native-payload.md).
+- **Evidence (2026-12-02, BUILD/FAT):** new native_build_smoke.py locally passed on Linux clang/lld 17 with actual native probe/eject x64 PE/COFF, overwrite refusal, 4 MiB FAT roundtrip including spaces in paths. Added separate macos-15 CI with Homebrew llvm and separate lld formula; remote native Mac result pending, intended Mac remains distinct. Existing host Mac FAT matrix 46850417997 green, not a native compilation claim.
 - **Acceptance:** x64 EFI native build with no imports and relocation, real OVMF result and correct handoff, bounded result files; macOS build and actual hardware separate.
 
 ### LK-M4 — End-to-end UEFI orchestration
