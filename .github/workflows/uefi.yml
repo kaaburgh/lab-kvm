@@ -35,3 +35,21 @@ jobs:
             uefi/build/eject.efi
             uefi/build/session.efi
             uefi/build/probe-native.efi
+
+  # Keep the original Ubuntu artifact job; this independently checks the
+  # modern GNU-EFI ABI and linker layout found in Debian 13.
+  ovmf-modern-gnu-efi:
+    runs-on: ubuntu-24.04
+    container: debian:13
+    timeout-minutes: 15
+    env:
+      EFI_ABI_FLAGS: -DGNU_EFI_USE_MS_ABI
+      PYTHONPATH: host
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates gcc make binutils gnu-efi mtools qemu-system-x86 ovmf clang lld python3 python3-cryptography openssl
+      - uses: actions/checkout@v4
+      - run: dpkg-query -W gnu-efi mtools qemu-system-x86 ovmf
+      - run: make -C uefi all eject test-eject runner runner-sim test-native-payload
+      - run: python3 uefi/build_native.py --source uefi/probe_native.c --output uefi/build/probe-native.efi
+      - run: LABKVM_TEST_FAT=1 python3 -m unittest discover -s tests -v
+      - run: python3 tests/host_ovmf_sim.py
