@@ -233,11 +233,12 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Acceptance:** reject out-of-range or changed budget before execution, retain actual host/OVMF feedback path, no wall-clock guarantee or hidden retry.
 
 ### LK-M4F — Native cross-platform EFI payload build
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** High
 - **Depends on:** LK-M4B, LK-M4D
 - **Evidence:** [CI 46480624797](https://github.com/kaaburgh/lab-kvm/actions/runs/46480624797) — BUILD/SIM: initial native x64 PE/COFF build and dynamic native second payload passed; final protocol regression suite pending, Mac build unverified. Historical source/evidence: SOURCE: narrow freestanding payload SDK, LLVM PE/COFF build script, nonce/result writer, actual native second payload in OVMF feedback test. See [native payload](docs/native-payload.md).
 - **Evidence (2026-12-02, BUILD/FAT):** new native_build_smoke.py locally passed on Linux clang/lld 17 with actual native probe/eject x64 PE/COFF, overwrite refusal, 4 MiB FAT roundtrip including spaces in paths. Added separate macos-15 CI with Homebrew llvm and separate lld formula; remote native Mac result pending, intended Mac remains distinct. Existing host Mac FAT matrix 46850417997 green, not a native compilation claim.
+- **Evidence (2026-12-02, remote BUILD/FAT):** [CI 46852669839](https://github.com/kaaburgh/lab-kvm/actions/runs/46852669839), native-macos job 143361122209, exact merge SHA `daa24458e54a60d9aff2f80cbf0377abd5084c32`, macOS 15.8.2 ARM64, Python 3.13.17, Homebrew LLVM/LLD 23.1.6 and mtools 4.0.50. Actual x64 native probe/eject build, PE checks, refusal to overwrite, paths with spaces and 4 MiB FAT roundtrip PASS. No GNU-EFI or Linux VM needed for native payload build; GNU-EFI remains for production resident RUN.EFI build in Linux CI. Actual EFI execution and feedback on Linux OVMF independently verified in LK-EMU4; physical and intended Mac preflight remain separate.
 - **Acceptance:** x64 EFI native build with no imports and relocation, real OVMF result and correct handoff, bounded result files; macOS build and actual hardware separate.
 
 ### LK-M4 — End-to-end UEFI orchestration
