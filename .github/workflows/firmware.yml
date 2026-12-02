@@ -105,3 +105,34 @@ jobs:
             /tmp/labkvm-esp-emu-ci/results/candidate/i*/metrics.json
             /tmp/labkvm-esp-emu-ci/results/candidate/i*/emu.log
             /tmp/labkvm-esp-emu-ci/results/candidate/i*/host.log
+
+  esp-emu-ovmf:
+    needs: esp32s3
+    runs-on: ubuntu-24.04
+    container: debian:13
+    timeout-minutes: 18
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates python3 python3-venv python3-cryptography openssl mtools dosfstools gcc libc6-dev make binutils gnu-efi clang lld qemu-system-x86 qemu-system-modules-spice ovmf
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: labkvm-esp32s3-managed-sd-UNFLASHED
+          path: managed-artifact
+      - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          dpkg-query -W qemu-system-x86 qemu-system-modules-spice ovmf gnu-efi clang lld
+          python3 -m venv --system-site-packages /tmp/labkvm-venv
+      - run: |
+          /tmp/labkvm-venv/bin/python tests/esp_emu/run_ovmf.py --repo "$GITHUB_WORKSPACE" --artifact "$GITHUB_WORKSPACE/managed-artifact" --commit "$GITHUB_SHA" --work /tmp/labkvm-ovmf-ci
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: labkvm-esp-emu-ovmf-evidence
+          if-no-files-found: warn
+          path: |
+            /tmp/labkvm-ovmf-ci/results/ovmf-two/verified.json
+            /tmp/labkvm-ovmf-ci/results/ovmf-two/serial.log
+            /tmp/labkvm-ovmf-ci/results/ovmf-two/emu.log
+            /tmp/labkvm-ovmf-ci/results/ovmf-two/bridge.log
+            /tmp/labkvm-ovmf-ci/results/ovmf-two/qemu.log
+            /tmp/labkvm-ovmf-ci/results/ovmf-two/session/artifacts-*/RESULT.TXT
