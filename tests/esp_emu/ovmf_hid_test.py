@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """One real HID press/release into OVMF while storage is idle; SIM only."""
-import argparse, json, os, shutil, socket, subprocess, sys, time
+import argparse, json, os, re, shutil, socket, subprocess, sys, time
 from pathlib import Path
 HERE=Path(__file__).resolve().parent
 
@@ -61,14 +61,18 @@ def main():
         for _ in range(150):
             alive()
             serial=read('serial.log');log=read('bridge.log')
-            if 'LabKVM HID received a' in serial and 'HID report 0000040000000000' in log and 'HID report 0000000000000000' in log.split('HID report 0000040000000000',1)[1]:break
+            if 'LabKVM HID single key window complete' in serial and 'HID report 0000040000000000' in log and 'HID report 0000000000000000' in log.split('HID report 0000040000000000',1)[1]:break
             time.sleep(.2)
         else:raise TimeoutError('actual UEFI key or release missing')
         control.request(*args,'/v1/disarm',timeout=10)
         final=control.request(*args,'/v1/status',timeout=10)
         assert final['boot_id']==s['boot_id'] and not final['armed'] and final['storage']=='idle' and final['storage_generation']==0 and final['media_generation']==0
-        assert serial.count('LabKVM HID received a')==1
-        result={'pass':True,'received':'a','neutral_after_press':True,'storage':'idle','same_boot':True,'no_qmp':True}
+        serial=read('serial.log');log=read('bridge.log')
+        assert serial.count('LabKVM HID received a')==1 and 'LabKVM HID unexpected key' not in serial
+        reports=re.findall(r'^HID report ([0-9a-f]{16})$',log,re.M)
+        assert [x for x in reports if x!='0'*16]==['0000040000000000'],reports
+        assert '0'*16 in reports[reports.index('0000040000000000')+1:]
+        result={'pass':True,'received':'a','neutral_after_press':True,'non_neutral_reports':1,'guest_observation_window_ms':2000,'storage':'idle','same_boot':True,'no_qmp':True}
         (r/'verified.json').write_text(json.dumps(result,indent=2)+'\n');print(result,flush=True)
     finally:
         for n in ('qemu','bridge','emu'):

@@ -65,14 +65,19 @@ def verify(path, expected_sha=None):
         emu = z.read('emu.log').decode(errors='replace')
         bridge = z.read('bridge.log').decode(errors='replace')
         counts = {'esp_rom_boots': emu.count('ESP-ROM:esp32s3'),
-                  'initial_usb_resets': bridge.count('real attach reset after reclaim'),
-                  'usb_configurations': bridge.count('set config 0 1'),
+                  'bridge_reported_initial_usb_resets': bridge.count('real attach reset after reclaim'),
+                  'bridge_reported_usb_configurations': bridge.count('set config 0 1'),
                   'runner_loads': serial.count('LoadImage status: 0000000000000000'),
                   'runner_success_exits': serial.count('StartImage status: 0000000000000000'),
                   'runner_steps': len(re.findall(r'LabKVM step \d+/\d+', serial)),
                   'ejects': serial.count('LabKVM eject sent;')}
-        require(counts == data['counts'] == {'esp_rom_boots':1, 'initial_usb_resets':2,
-                'usb_configurations':1, 'runner_loads':1, 'runner_success_exits':1,
+        reported=dict(data['counts'])
+        for old,new in [('initial_usb_resets','bridge_reported_initial_usb_resets'),('usb_configurations','bridge_reported_usb_configurations')]:
+            if old in reported:
+                require(new not in reported,'ambiguous counter schema')
+                reported[new]=reported.pop(old)
+        require(counts == reported == {'esp_rom_boots':1, 'bridge_reported_initial_usb_resets':2,
+                'bridge_reported_usb_configurations':1, 'runner_loads':1, 'runner_success_exits':1,
                 'runner_steps':n, 'ejects':n}, 'runtime counter mismatch')
         require('FAIL CLOSED' not in bridge and 'Security Policy Violation' not in serial, 'failure in runtime log')
     return {'pass': True, 'archive_sha256': archive_sha, 'report_count':n,

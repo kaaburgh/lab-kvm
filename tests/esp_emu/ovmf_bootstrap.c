@@ -1,7 +1,7 @@
 /* SIMULATOR ONLY: boot from a separate disposable OVMF disk, wait for the
  * one known emulated LabKVM MSC interface, then launch its RUN.EFI once.
  * Do not use on physical targets. No image mutation or alternate MSC path.
- * Unvalidated at runtime until an actual QEMU/OVMF experiment is performed. */
+ * Validated only in simulator runs; never use as a physical boot helper. */
 #include "target_identity.h"
 
 #define LK_TIMEOUT LK_ERR(18)

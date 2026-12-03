@@ -1,4 +1,4 @@
-import sys,time,json,struct,hashlib,traceback,subprocess,threading,queue
+import os,sys,time,json,struct,hashlib,traceback,subprocess,threading,queue
 from pathlib import Path
 from cosim_tcp import wire
 from lab_kvm import control,storage,session,image
@@ -7,6 +7,45 @@ assert size_mib in (4,8,16,32,64)
 sectors=size_mib*2048
 r=Path(sys.argv[1]).resolve(); base=r/'synthetic'; args=(f'https://127.0.0.1:{sys.argv[2]}',base/'device.pem',base/'token.txt'); negative=sys.argv[4]=='negative'; count=1 if sys.argv[4]=='single' else 2; t=time.monotonic()
 def log(*v): print(round(time.monotonic()-t,3),*v,flush=True)
+if os.environ.get('LABKVM_PROFILE')=='1':
+ # Observe the existing TLS client's timing; do not modify bytes, headers,
+ # credentials, response or production timeouts. No device-facing extra request.
+ active=None
+ real_connection=control.connection
+ def instrumented_connection(*args,**kwargs):
+  con,token=real_connection(*args,**kwargs)
+  phase=active
+  if phase is None:return con,token
+  send=con.send;response=con.getresponse;connect=con.connect
+  counters={'send_calls':0,'send_bytes':0,'send_s':0.0,'connect_s':0.0}
+  def measure_connect():
+   t0=time.monotonic()
+   try:return connect()
+   finally:counters['connect_s']+=time.monotonic()-t0
+  def measure_send(data):
+   t0=time.monotonic()
+   try:return send(data)
+   finally:
+    counters['send_calls']+=1
+    if isinstance(data,(bytes,bytearray,memoryview)):counters['send_bytes']+=len(data)
+    counters['send_s']+=time.monotonic()-t0
+  def measure_response():
+   t0=time.monotonic();log('HTTP',phase,'body queued',json.dumps(counters))
+   try:return response()
+   finally:log('HTTP',phase,'response headers wait',round(time.monotonic()-t0,3))
+  con.connect=measure_connect;con.send=measure_send;con.getresponse=measure_response
+  return con,token
+ control.connection=instrumented_connection
+ def timed(name,fn):
+  def call(*args,**kwargs):
+   global active
+   start=time.monotonic();log('PHASE',name,'start');active=name
+   try:return fn(*args,**kwargs)
+   finally:
+    active=None;log('PHASE',name,'end',round(time.monotonic()-start,3))
+  return call
+ storage.upload=timed('upload',storage.upload)
+ storage.download=timed('download',storage.download)
 # Wall-clock budget only: leave emulated transfer timing unchanged.
 s=wire.connect(int(sys.argv[3])); s.settimeout(540); wire.send(s,wire.register('labkvm-test',wire.usb_host_claim())); topic,p=wire.recv(s); assert wire.accepted(p)[0],p
 now=0; ident=0; tag=0
@@ -101,6 +140,30 @@ for gen in range(1,2 if negative else count+1):
   time.sleep(.25)
  else:raise TimeoutError('export')
  log('exported',status);assert status['boot_id']==boot and not status['armed'] and status['media_generation']==gen
+ # Integrated ownership gate: try the real authenticated endpoints while RW
+ # is exported. A header-only upload must never start another generation.
+ def refused(fn):
+  try:fn()
+  except control.ControlError as e:assert 'HTTP 409' in str(e),e
+  else:raise AssertionError('unsafe operation accepted during RW export')
+ refused(lambda:control.request(*args,'/v1/arm',{'boot_id':boot,'serial':status['serial'],'lease_ms':1000},timeout=10))
+ refused(lambda:storage.download(*args,boot,gen,g/'forbidden.img',timeout=10))
+ assert not (g/'forbidden.img').exists() and not list(g.glob('.labkvm-download-*'))
+ import http.client
+ c,token=control.connection(*args,10,10)
+ try:
+  c.putrequest('POST','/v1/storage/upload')
+  for k,v in {**storage.identity(boot,gen+1),'X-LabKVM-SHA256':hashlib.sha256(original).hexdigest(),'Authorization':'Bearer '+token,'Content-Length':str(len(original)),'Content-Type':'application/octet-stream','Connection':'close'}.items():c.putheader(k,v)
+  c.endheaders()
+  try:
+   reply=c.getresponse();assert reply.status==409,reply.status
+   log('exported upload HTTP 409')
+  except (http.client.RemoteDisconnected,ConnectionResetError):log('exported upload peer closed before response')
+ finally:c.close()
+ after=control.request(*args,'/v1/status',timeout=10)
+ for key in ('boot_id','storage','storage_generation','media_generation','armed'):assert after[key]==status[key],(key,after,status)
+ assert all(b==bytes(8) for b in reports),reports
+ log('RW ownership refusals and unchanged generations verified')
  pending=session.collect(state,*args,timeout=30,wait=0);assert pending['phase']=='submitted';log('pending collect did not advance')
  for i in range(5):
   code,_=scsi(bytes(6),allow_failure=True)
@@ -142,4 +205,5 @@ for gen in range(1,2 if negative else count+1):
  assert (state/sub['output']).read_bytes()==modified and path.read_bytes()==original
  code,_=scsi(bytes(6),allow_failure=True);assert code==1;sense=scsi(bytes([3,0,0,0,18,0]),18)[1];assert sense[12]==0x3a
  log('generation verified',gen)
+assert all(b==bytes(8) for b in reports),reports
 log('final state',session.show(state));log('PASS', 'negative' if negative else 'positive');(r/'pass').touch()

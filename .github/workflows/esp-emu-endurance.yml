@@ -1,0 +1,103 @@
+name: Optional exact-artifact endurance
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Exact reviewed candidate checkout commit SHA
+        required: true
+        type: string
+      managed_artifact_id:
+        description: Managed firmware artifact ID in this repository
+        required: true
+        type: string
+      managed_zip_sha256:
+        description: Expected managed firmware ZIP SHA-256
+        required: true
+        type: string
+      efi_artifact_id:
+        description: Published EFI artifact ID in this repository
+        required: true
+        type: string
+      efi_zip_sha256:
+        description: Expected published EFI ZIP SHA-256
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  esp-emu-endurance-exact:
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: labkvm-exact-artifact-endurance-${{ inputs.candidate_sha }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    container: debian:13
+    timeout-minutes: 75
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl unzip python3 python3-venv python3-cryptography openssl mtools dosfstools clang lld qemu-system-x86 qemu-system-modules-spice ovmf
+      - uses: actions/checkout@v4
+        with:
+          path: research
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          path: candidate
+      - name: Fetch and verify exact reviewed candidate, not newly built binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          MANAGED_ID: ${{ inputs.managed_artifact_id }}
+          MANAGED_SHA256: ${{ inputs.managed_zip_sha256 }}
+          EFI_ID: ${{ inputs.efi_artifact_id }}
+          EFI_SHA256: ${{ inputs.efi_zip_sha256 }}
+        run: |
+          set -eu
+          python3 -c 'import os,re; checks={"CANDIDATE_SHA":r"[0-9a-f]{40}","MANAGED_ID":r"[1-9][0-9]*","EFI_ID":r"[1-9][0-9]*","MANAGED_SHA256":r"[0-9a-f]{64}","EFI_SHA256":r"[0-9a-f]{64}"}; assert all(re.fullmatch(p,os.environ[k]) for k,p in checks.items()), "invalid pinned artifact inputs"'
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/candidate"
+          test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE_SHA"
+          mkdir -m 700 /tmp/lk-artifacts
+          cd /tmp/lk-artifacts
+          curl --silent --show-error --fail --location --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$MANAGED_ID/zip" -o managed.zip
+          curl --silent --show-error --fail --location --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$EFI_ID/zip" -o uefi.zip
+          printf '%s\n' "$MANAGED_SHA256  managed.zip" "$EFI_SHA256  uefi.zip" | sha256sum -c
+          unzip -q managed.zip -d managed
+          unzip -q uefi.zip -d uefi
+      - name: Prepare disposable simulator with pinned dependencies
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          set -eu
+          dpkg-query -W qemu-system-x86 qemu-system-modules-spice ovmf clang lld
+          python3 -m venv --system-site-packages /tmp/lk-venv
+          /tmp/lk-venv/bin/python research/tests/esp_emu/prepare_ci.py --repo "$GITHUB_WORKSPACE/candidate" --artifact /tmp/lk-artifacts/managed --commit "$CANDIDATE_SHA" --work /tmp/lk-endurance --prepare-only
+          for file in ovmf_first.py long_verify.py verify_media.py usbredir_probe.py ovmf_bootstrap.c; do
+            cp "research/tests/esp_emu/$file" /tmp/lk-endurance/
+          done
+      - name: Run 20 actual EFI feedback generations
+        run: |
+          set -eu
+          /tmp/lk-venv/bin/python -u /tmp/lk-endurance/ovmf_first.py --work /tmp/lk-endurance --efi-artifact /tmp/lk-artifacts/uefi --icount shift=0,sleep=on --count 20 --wall-budget 3600 --emu-timeout 4000
+      - name: Independently verify all completed receipts after simulator shutdown
+        if: always()
+        run: |
+          set -eu
+          r=/tmp/lk-endurance/results/long20
+          /tmp/lk-venv/bin/python /tmp/lk-endurance/long_verify.py "$r" --require-complete > "$r/verified.json"
+          cat "$r/verified.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: labkvm-exact-artifact-endurance-evidence
+          if-no-files-found: warn
+          path: |
+            /tmp/lk-endurance/results/long20/progress.jsonl
+            /tmp/lk-endurance/results/long20/verified.json
+            /tmp/lk-endurance/results/long20/boundary-stop.json
+            /tmp/lk-endurance/results/long20/serial.log
+            /tmp/lk-endurance/results/long20/bridge.log
+            /tmp/lk-endurance/results/long20/emu.log
+            /tmp/lk-endurance/results/long20/qemu.log
+            /tmp/lk-endurance/results/long20/session/artifacts-*/RESULT.TXT

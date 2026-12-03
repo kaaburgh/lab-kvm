@@ -216,7 +216,7 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Depends on:** LK-M4A, LK-M4B
 - **Evidence:** [CI 46479017340](https://github.com/kaaburgh/lab-kvm/actions/runs/46479017340) — BUILD/MOCK: 39 tests passed; Linux host and firmware passed; macOS queued. Historical source/evidence: SOURCE: explicit approved boot/serial, endpoint and CA binding, pinned eject helper, durable submitted/collecting phases, split submit/collect with no remote mutation replay; existing result extraction retained. See [host session](docs/host-session.md).
 - **Evidence (2026-12-02, BUILD/MOCK/SIM):** latest Debian 13 UEFI 46852669839 passes endpoint CA change, explicit approval, lost export response, split pending collect and no replay, wrong report and boot/generation mismatch; actual two-step candidate session CI 46852315524 passes. Physical gates remain separate.
-- **Acceptance:** pending read-only collect can be repeated; lost export response cannot be collected or retried; exact returned generation and artifacts before advance; host tests and physical gate.
+- **Acceptance:** pending read-only collect can be repeated; lost export response cannot be collected or retried; exact returned generation and artifacts before advance; host contract tests. Physical acceptance remains under LK-M2B3 and LK-M4.
 
 ### LK-M4D — Host-to-OVMF feedback integration
 - **Status:** Completed (contract scope)
@@ -259,11 +259,12 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Priority:** Critical
 - **Depends on:** LK-M2B2
 - **Evidence:** SOURCE: [review #37](https://github.com/kaaburgh/lab-kvm/issues/37), one physical runbook, exact Mac FAT smoke, rate-limited same-boot station retry, writable export HID restriction, stable authenticated startup diagnostic. No physical evidence.
-- **Evidence (2026-12-02, intended Mac BUILD/FAT):** operator result for exact reviewed PR #39 head `6545fa4d` / CI merge `8b20e70f`, Darwin 26.7 ARM64, Python 3.14.5, mtools 4.0.50: 53 host tests (6 skips), 7/7 FAT, four PE checks, two actual CI payload FAT roundtrips PASS. [Exact candidate evidence](https://github.com/kaaburgh/lab-kvm/pull/39#issuecomment-7346050314). Hardware approved false. This gate applies only to that candidate; optional SIM research does not supersede it.
+- **Evidence (2026-12-02, intended Mac BUILD/FAT):** [operator preflight](https://github.com/kaaburgh/lab-kvm/pull/39#issuecomment-7346050314) PASS for historical PR head `6545fa4d7b50b12295cae5ceadd801cfd448147b`, CI merge `8b20e70f57be843d39a5136ea3698fb0c135c761`, Darwin ARM64 26.7, Python 3.14.5, mtools 4.0.50; 53 host tests (6 skips), 7 FAT tests, 4 PE checks, 2 real payload FAT roundtrips. This exact archived candidate is not superseded by later SIM-only edits or an EFI recipe rebuild. A different candidate requires its own gate.
+- **Open timing risk:** wall-clock OVMF attempt timed out on a USB string descriptor during second staging; `-icount` changes relative guest timing, not a demonstration of physical USB liveness. After one real 4 MiB report, record physical descriptor/reconnect behavior during second staging; stop without replay or reset on timeout.
 - **Acceptance:** CI and exact Mac gate, then read-only board/backup evidence and first 4 MiB physical report; AP outage and timing tests only after basic physical bring-up. Collect resumption deferred until observed need; no mutation replay or flash automation.
 
 ### LK-EMU0 — esp-emu feasibility and first firmware USB output
-- **Status:** Completed and verified
+- **Status:** Completed (contract scope)
 - **Priority:** High
 - **Execution:** CLOUD RESEARCH
 - **Depends on:** LK-M2B1, LK-M3B10
@@ -275,7 +276,7 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Scope:** Small; no QEMU bridge, firmware redesign, physical device, real credentials or new operator actions.
 
 ### LK-EMU1 — Firmware-in-the-loop nominal HID and writable media lifecycle
-- **Status:** Completed and verified
+- **Status:** Completed (contract scope)
 - **Priority:** High
 - **Execution:** GATED
 - **Depends on:** LK-EMU0
@@ -288,7 +289,7 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Scope:** Medium; no need to emulate electrical signaling, VBUS loss, suspend, physical SD failure or every USB reset variant. If a necessary nominal transaction cannot be modeled, isolate the gap and do not bypass production invariants to make a test pass.
 
 ### LK-EMU2 — Actual firmware plus OVMF report feedback loop
-- **Status:** Completed and verified
+- **Status:** Completed (contract scope)
 - **Priority:** High
 - **Execution:** CLOUD / SIM
 - **Depends on:** LK-EMU1, LK-M4D
@@ -301,7 +302,7 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Estimated scope:** Large
 
 ### LK-EMU3 — Reproducible regression runner and compute scaling
-- **Status:** Completed and verified
+- **Status:** Completed (contract scope)
 - **Priority:** Medium
 - **Execution:** CLOUD / SIM
 - **Depends on:** LK-EMU1
@@ -313,7 +314,7 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Scope:** Medium.
 
 ### LK-EMU4 — Actual candidate OVMF regression and USB bridge boundary
-- **Status:** Completed and verified
+- **Status:** Completed (contract scope)
 - **Priority:** High
 - **Execution:** CLOUD / SIM
 - **Depends on:** LK-EMU2, LK-EMU3
@@ -325,15 +326,16 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Estimated scope:** Medium.
 
 ### LK-EMU5 — Optional actual-firmware endurance and fault robustness
-- **Status:** Completed and verified
+- **Status:** Completed (contract scope)
 - **Priority:** High
 - **Execution:** CLOUD / SIM
 - **Depends on:** LK-EMU3, LK-EMU4
-- **Scope:** optional research after exact Mac preflight; not a first physical session prerequisite. Keep PR #39 candidate unchanged. No production changes.
+- **Scope:** optional research after exact Mac preflight; not a first physical session prerequisite. Keep the historical Mac-preflight artifact unchanged; SIM-only evidence, no production firmware changes.
 - **Evidence (2026-12-02, SIM):** exact CI firmware and EFI artifacts from merge `8b20e70f57be843d39a5136ea3698fb0c135c761`, esp-emu 1.3.0, QEMU 10.0.13. 17/20 real EFI feedback steps in 1520.240 s, median 88.379 s, range 83.305–97.591 s. Independently verified 34 SD copies, unique nonce and previous-result SHA chain; one ESP ROM boot, two initial resets, one USB configuration/runner load, 17 ejects. Budget stop during next iteration, phase inflight, no replay; not complete. Seven fresh-board fault fixtures PASS with independent SD verification: partial upload, reset mid-upload, reset dirty after sync before eject, clean reset with explicit fresh enumeration, TCP outage, partial download, full SD. Read-only returned image independently retrievable after download interruption, stock collecting state cannot resume. No actual AP disassociation or abrupt physical power loss tested. 64 MiB staging timed out at existing 600 s host deadline (606.274 s batch; test HID wait also expired); both SD copies byte-identical to input, no export/receipt, device state after timeout unconfirmed. See [robustness evidence](docs/esp-emu-robustness.md).
 - **Evidence (2026-12-02, local SIM):** corrected outer lifetime 2400 s, soft wall budget with minimum next-step margin and explicit stop-file, strict verifier returns nonzero on incomplete. Exact candidate boundary-stop test verified one receipt/2 SD copies, phase ready, no second mutation; strict verifier exit 2. New complete 2/2 4 MiB EFI feedback test PASS in 269.440 s, both result hashes and four SD copies independently verified, one ESP boot/config/runner. Current runner slower than earlier; 20 estimated beyond 30 min. Dedicated exact-artifact endurance job added only to stacked research PR #40, initially separate workflow not observed in GitHub runs, moved to existing Firmware build workflow; actual 20/20 remote result not yet verified. Pinned esp-emu 1.3.0 runtime control help and protocol/docs confirm no supported AP off/on control; real Wi-Fi association outage remains unverified (TCP outage is separate). Six complete firmware-only 4 MiB phase-profile tests PASS including offline SD verification: batch 5k 132.219 s; 10k 148.696 s; 50k 135.082/155.752 s; 200k 143.909 s; 500k 144.323 s. No robust tuning improvement; default retained. Median upload/staging share 55.8%, download 20.9%, full MSC read 12.6%. Additional default profile PASS 154.613 s: upload 84.179 s, client send 18.441 s including TLS connect, response headers wait 65.731 s, download 32.080 s. Host buffering prevents attributing all response wait to SD/hash alone. Guest task-level tracing needs original ELF (not in candidate artifact). See robustness docs. Physical candidate and all safety gates unchanged.
 - **Evidence (2026-12-03, remote SIM + local replay of evidence):** [exact-artifact CI 46952312524](https://github.com/kaaburgh/lab-kvm/actions/runs/46952312524/job/143716798332) PASS, 20/20 actual 4 MiB EFI feedback steps in 2249.814 s (median 112.2985, range 107.889–112.517 s), strict offline verifier compared all 40 SD copies with receipts; one ESP ROM boot, two initial real resets, one USB configuration, one runner load and successful exit, 20 ejects. Original [artifact 15648590307](https://github.com/kaaburgh/lab-kvm/actions/runs/46952312524/artifacts/15648590307) SHA-256 `49d38e9f52e3f631e31fadecfff40e15a7866819d71569d8cea5078aff911784` verified on download; report bytes, nonce uniqueness, previous SHA chain, boot ID and counters rechecked locally (raw SD not in published ZIP). Five negative archive checks rejected. Firmware/UEFI jobs PASS; host CI originally two cancelled Mac jobs, rerun 46952312658 all five PASS. No physical timing or heap conclusion.
 - **Evidence (2026-12-03, local SIM):** seven boot fixtures (clean, missing LABKVM directory, file instead of directory, unformatted SD, absent SD, blank journal, invalid dirty generation zero) PASS; all SD image digests unchanged; authenticated status, actual MSC no-medium, export/download HTTP 409, quarantine arm refused. Header-only upload attempts closed connection before response, not confirmed 409; no state/generation or SD mutation. Original strict fixture failed at that response assumption, retained. `ready=true` is not storage readiness: disabled/quarantined observed; require storage idle and boot detail ok. EN low/high after sync before eject quarantines dirty journal, after clean return retains generation and permits explicit new session generation 2; both actual ROM logs POWERON. Unified fault runner repeated seven original and two EN variants 9/9 PASS, independent offline SD copies verified; exact source now in Git. EN model is not electrical power-loss proof. Upstream --save-state writes flash on clean exit, SIGKILL bypasses save; no faithful abrupt power-cut claim. Local tests used exact managed binary and unchanged base host source (nine relevant Git blob hashes checked against actual candidate). Supplementary completion archive SHA-256 `bef9a055f8b2513bd25d58ead9ccc9f12d2c70de22868cdbd3fa5ff0047d88a6` (113 file hashes + CRC). Prior paired batch-size tests retained default. All physical gates unchanged.
+- **Evidence (2026-12-03, review #40):** [second exact-artifact CI 47017601138](https://github.com/kaaburgh/lab-kvm/actions/runs/47017601138/job/143950911228) 20/20, 1317.38 s (artifact 15679110770), versus 2249.814 s earlier (1.71x runner variation). Timing is not a physical baseline. New actual-firmware faults: USB release/reclaim with and without sync quarantines in same boot; eject CBW without CSW followed by chip reset or bus reset quarantines, refuses arm/export/download, preserves I and synced O; BOT reset leaves a stale CSW available, no returned transition observed, subsequent TUR reaches quarantine. Original BOT test failed on stale CSW tag, retained; diagnostic explicitly read stale CSW before TUR (no physical timing claim). Interrupted 512 KiB upload leaves generation 1 copies unchanged after attempted default restart; explicit unused generation 2 completes, both SD copies verified; full SD rejects new session until operator recovery. HID non-neutral violation now reaches main thread. Shared direct SD verifier and consolidated harness implemented. Long endurance now manual with operator-supplied artifact IDs, ZIP digests and checkout SHA; not a new physical gate, new dispatch not yet run.
 - **Acceptance:** 20 real sequential 4 MiB OVMF reports in one boot with verified receipt/SD/previous-result hashes; bounded fault suite with fail-closed behavior and independent offline checks; characterize 64 MiB transfer boundary without weakening production timeouts. Distinguish TCP interruption from actual Wi-Fi loss and controlled emulated reset from physical power failure.
 - **Slice budget:** 3/3; endurance, bounded fault suite and size-boundary characterization verified within SIM scope. True AP association recovery deferred pending supported mechanism or physical test. Collect recovery deferred according to review #37; no mutation replay.
 - **Estimated scope:** Large.

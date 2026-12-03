@@ -22,18 +22,22 @@ lk_status LK_EFIAPI efi_main(lk_handle image, lk_system_table *st) {
     sim_bs *bs=(sim_bs *)st->boot;
     if(!in || !st->console_out) return LK_DEVICE_ERROR;
     st->console_out->OutputString(st->console_out,ready);
-    for(unsigned attempt=0;attempt<6000;attempt++) {
+    unsigned after_first=0, received=0;
+    for(unsigned attempt=0;attempt<6200;attempt++) {
         input_key k={0};
         lk_status s=in->ReadKeyStroke(in,&k);
         if(s==LK_SUCCESS) {
-            if(k.scan!=0 || k.unicode!=L'a') {
+            if(received || k.scan!=0 || k.unicode!=L'a') {
                 st->console_out->OutputString(st->console_out,L"LabKVM HID unexpected key\r\n");
                 return LK_SECURITY_VIOLATION;
             }
             st->console_out->OutputString(st->console_out,L"LabKVM HID received a\r\n");
+            received=1;
+        } else if(s!=LK_NOT_READY) return s;
+        if(received && ++after_first==200) {
+            st->console_out->OutputString(st->console_out,L"LabKVM HID single key window complete\r\n");
             return LK_SUCCESS;
         }
-        if(s!=LK_NOT_READY) return s;
         if(bs->Stall(10000)!=LK_SUCCESS) return LK_DEVICE_ERROR;
     }
     return LK_TIMEOUT;

@@ -22,6 +22,9 @@ def main():
     p.add_argument('--qemu', default='qemu-system-x86_64')
     p.add_argument('--ovmf-code', type=Path, default=Path('/usr/share/OVMF/OVMF_CODE_4M.fd'))
     p.add_argument('--ovmf-vars', type=Path, default=Path('/usr/share/OVMF/OVMF_VARS_4M.fd'))
+    source=p.add_mutually_exclusive_group(required=True)
+    source.add_argument('--efi-artifact',type=Path,help='published same-workflow EFI directory')
+    source.add_argument('--rebuild-efi',action='store_true',help='separate GNU-EFI ABI source rebuild')
     p.add_argument('--single', action='store_true', help='one generation instead of feedback')
     a = p.parse_args()
     if not __debug__:
@@ -62,10 +65,12 @@ def main():
     src.mkdir()
     (src / 'host').symlink_to(repo / 'host', target_is_directory=True)
     shutil.copytree(repo / 'uefi', src / 'uefi', ignore=shutil.ignore_patterns('build', '__pycache__'))
-    for name in ('ovmf_bootstrap.c', 'ovmf_first.py', 'usbredir_probe.py', 'verify_ovmf.py'):
+    for name in ('ovmf_bootstrap.c', 'ovmf_first.py', 'usbredir_probe.py', 'verify_ovmf.py', 'verify_media.py'):
         shutil.copyfile(HERE / name, work / name)
     cmd = [sys.executable, work / 'ovmf_first.py', '--work', work, '--qemu', qemu,
            '--ovmf-code', code, '--ovmf-vars', vars_, '--icount', 'shift=0,sleep=on']
+    if a.efi_artifact:
+        cmd += ['--efi-artifact', a.efi_artifact.resolve(strict=True)]
     if not a.single:
         cmd += ['--two']
     run(*cmd)
