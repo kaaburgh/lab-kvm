@@ -101,6 +101,30 @@ for gen in range(1,2 if negative else count+1):
   time.sleep(.25)
  else:raise TimeoutError('export')
  log('exported',status);assert status['boot_id']==boot and not status['armed'] and status['media_generation']==gen
+ # Integrated ownership gate: try the real authenticated endpoints while RW
+ # is exported. A header-only upload must never start another generation.
+ def refused(fn):
+  try:fn()
+  except control.ControlError as e:assert 'HTTP 409' in str(e),e
+  else:raise AssertionError('unsafe operation accepted during RW export')
+ refused(lambda:control.request(*args,'/v1/arm',{'boot_id':boot,'serial':status['serial'],'lease_ms':1000},timeout=10))
+ refused(lambda:storage.download(*args,boot,gen,g/'forbidden.img',timeout=10))
+ assert not (g/'forbidden.img').exists() and not list(g.glob('.labkvm-download-*'))
+ import http.client
+ c,token=control.connection(*args,10,10)
+ try:
+  c.putrequest('POST','/v1/storage/upload')
+  for k,v in {**storage.identity(boot,gen+1),'X-LabKVM-SHA256':hashlib.sha256(original).hexdigest(),'Authorization':'Bearer '+token,'Content-Length':str(len(original)),'Content-Type':'application/octet-stream','Connection':'close'}.items():c.putheader(k,v)
+  c.endheaders()
+  try:
+   reply=c.getresponse();assert reply.status==409,reply.status
+   log('exported upload HTTP 409')
+  except (http.client.RemoteDisconnected,ConnectionResetError):log('exported upload peer closed before response')
+ finally:c.close()
+ after=control.request(*args,'/v1/status',timeout=10)
+ for key in ('boot_id','storage','storage_generation','media_generation','armed'):assert after[key]==status[key],(key,after,status)
+ assert all(b==bytes(8) for b in reports),reports
+ log('RW ownership refusals and unchanged generations verified')
  pending=session.collect(state,*args,timeout=30,wait=0);assert pending['phase']=='submitted';log('pending collect did not advance')
  for i in range(5):
   code,_=scsi(bytes(6),allow_failure=True)
@@ -142,4 +166,5 @@ for gen in range(1,2 if negative else count+1):
  assert (state/sub['output']).read_bytes()==modified and path.read_bytes()==original
  code,_=scsi(bytes(6),allow_failure=True);assert code==1;sense=scsi(bytes([3,0,0,0,18,0]),18)[1];assert sense[12]==0x3a
  log('generation verified',gen)
+assert all(b==bytes(8) for b in reports),reports
 log('final state',session.show(state));log('PASS', 'negative' if negative else 'positive');(r/'pass').touch()

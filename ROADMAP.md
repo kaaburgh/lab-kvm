@@ -216,7 +216,7 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Depends on:** LK-M4A, LK-M4B
 - **Evidence:** [CI 46479017340](https://github.com/kaaburgh/lab-kvm/actions/runs/46479017340) — BUILD/MOCK: 39 tests passed; Linux host and firmware passed; macOS queued. Historical source/evidence: SOURCE: explicit approved boot/serial, endpoint and CA binding, pinned eject helper, durable submitted/collecting phases, split submit/collect with no remote mutation replay; existing result extraction retained. See [host session](docs/host-session.md).
 - **Evidence (2026-12-02, BUILD/MOCK/SIM):** latest Debian 13 UEFI 46852669839 passes endpoint CA change, explicit approval, lost export response, split pending collect and no replay, wrong report and boot/generation mismatch; actual two-step candidate session CI 46852315524 passes. Physical gates remain separate.
-- **Acceptance:** pending read-only collect can be repeated; lost export response cannot be collected or retried; exact returned generation and artifacts before advance; host tests and physical gate.
+- **Acceptance:** pending read-only collect can be repeated; lost export response cannot be collected or retried; exact returned generation and artifacts before advance; host contract tests. Physical acceptance remains under LK-M2B3 and LK-M4.
 
 ### LK-M4D — Host-to-OVMF feedback integration
 - **Status:** Completed (contract scope)
@@ -259,10 +259,12 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Priority:** Critical
 - **Depends on:** LK-M2B2
 - **Evidence:** SOURCE: [review #37](https://github.com/kaaburgh/lab-kvm/issues/37), one physical runbook, exact Mac FAT smoke, rate-limited same-boot station retry, writable export HID restriction, stable authenticated startup diagnostic. No physical evidence.
+- **Evidence (2026-12-02, intended Mac BUILD/FAT):** [operator preflight](https://github.com/kaaburgh/lab-kvm/pull/39#issuecomment-7346050314) PASS for historical PR head `6545fa4d7b50b12295cae5ceadd801cfd448147b`, CI merge `8b20e70f57be843d39a5136ea3698fb0c135c761`, Darwin ARM64 26.7, Python 3.14.5, mtools 4.0.50; 53 host tests (6 skips), 7 FAT tests, 4 PE checks, 2 real payload FAT roundtrips. This exact archived candidate is not superseded by later SIM-only edits or an EFI recipe rebuild. A different candidate requires its own gate.
+- **Open timing risk:** wall-clock OVMF attempt timed out on a USB string descriptor during second staging; `-icount` changes relative guest timing, not a demonstration of physical USB liveness. After one real 4 MiB report, record physical descriptor/reconnect behavior during second staging; stop without replay or reset on timeout.
 - **Acceptance:** CI and exact Mac gate, then read-only board/backup evidence and first 4 MiB physical report; AP outage and timing tests only after basic physical bring-up. Collect resumption deferred until observed need; no mutation replay or flash automation.
 
 ### LK-EMU0 — esp-emu feasibility and first firmware USB output
-- **Status:** Completed and verified
+- **Status:** Completed (contract scope)
 - **Priority:** High
 - **Execution:** CLOUD RESEARCH
 - **Depends on:** LK-M2B1, LK-M3B10
@@ -274,7 +276,7 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Scope:** Small; no QEMU bridge, firmware redesign, physical device, real credentials or new operator actions.
 
 ### LK-EMU1 — Firmware-in-the-loop nominal HID and writable media lifecycle
-- **Status:** Completed and verified
+- **Status:** Completed (contract scope)
 - **Priority:** High
 - **Execution:** GATED
 - **Depends on:** LK-EMU0
@@ -287,7 +289,7 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Scope:** Medium; no need to emulate electrical signaling, VBUS loss, suspend, physical SD failure or every USB reset variant. If a necessary nominal transaction cannot be modeled, isolate the gap and do not bypass production invariants to make a test pass.
 
 ### LK-EMU2 — Actual firmware plus OVMF report feedback loop
-- **Status:** Completed and verified
+- **Status:** Completed (contract scope)
 - **Priority:** High
 - **Execution:** CLOUD / SIM
 - **Depends on:** LK-EMU1, LK-M4D
@@ -300,7 +302,7 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Estimated scope:** Large
 
 ### LK-EMU3 — Reproducible regression runner and compute scaling
-- **Status:** Completed and verified
+- **Status:** Completed (contract scope)
 - **Priority:** Medium
 - **Execution:** CLOUD / SIM
 - **Depends on:** LK-EMU1
@@ -312,7 +314,7 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Scope:** Medium.
 
 ### LK-EMU4 — Actual candidate OVMF regression and USB bridge boundary
-- **Status:** Completed and verified
+- **Status:** Completed (contract scope)
 - **Priority:** High
 - **Execution:** CLOUD / SIM
 - **Depends on:** LK-EMU2, LK-EMU3

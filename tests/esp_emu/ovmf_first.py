@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """OVMF runtime experiment: actual esp-emu + USBredir + stock host.
-Requires QEMU, OVMF, GNU-EFI, clang/lld-link and the prepared reproduction tree.
+Requires QEMU, OVMF, clang/lld-link and a tree from prepare_ci.py.
+GNU-EFI needed only for the optional ABI source-rebuild mode.
 No physical device, no QMP medium injection, no direct mutation of LabKVM media.
 The separate read-only boot disk contains only a simulator bootstrap.
 """
@@ -11,11 +12,12 @@ HERE=Path(__file__).resolve().parent
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--work',type=Path,required=True,help='existing tree produced by reproduce.py')
+    p.add_argument('--work',type=Path,required=True,help='existing tree produced by prepare_ci.py --prepare-only')
     p.add_argument('--ovmf-code',type=Path,default=Path('/usr/share/OVMF/OVMF_CODE_4M.fd'))
     p.add_argument('--ovmf-vars',type=Path,default=Path('/usr/share/OVMF/OVMF_VARS_4M.fd'))
     p.add_argument('--qemu',default='qemu-system-x86_64')
     p.add_argument('--two',action='store_true')
+    p.add_argument('--efi-artifact',type=Path,help='published UEFI artifact directory; otherwise explicit source rebuild')
     p.add_argument('--icount',help='optional QEMU virtual clock configuration')
     a=p.parse_args();work=a.work.resolve(strict=True);r=work/('results/ovmf-two' if a.two else 'results/ovmf-first')
     if r.exists():p.error('fresh result directory required; never replay a failed session')
@@ -26,13 +28,22 @@ def main():
     from lab_kvm import control,session
     subprocess.run([sys.executable,work/'setup.py',r],env=env,check=True)
     uefi=work/'src/uefi'
-    subprocess.run(['make','-C',uefi,'runner','eject'],check=True,timeout=120)
-    subprocess.run([sys.executable,uefi/'build_native.py','--source',uefi/'probe_native.c','--output',r/'probe-real.efi'],check=True,timeout=120)
+    if a.efi_artifact:
+        for name,dest in [('probe-native.efi','probe-real.efi'),('eject.efi','eject.efi'),('session.efi','session.efi')]:
+            src=a.efi_artifact/name
+            if not src.is_file() or src.is_symlink():raise RuntimeError('missing or unsafe EFI artifact: '+name)
+            shutil.copyfile(src,r/dest)
+        print('published EFI artifact SHA256', {name:hashlib.sha256((r/name).read_bytes()).hexdigest() for name in ('probe-real.efi','eject.efi','session.efi')},flush=True)
+    else:
+        subprocess.run(['make','-C',uefi,'runner','eject'],check=True,timeout=120)
+        subprocess.run([sys.executable,uefi/'build_native.py','--source',uefi/'probe_native.c','--output',r/'probe-real.efi'],check=True,timeout=120)
+        for name in ('eject.efi','session.efi'):shutil.copyfile(uefi/'build'/name,r/name)
+        print('ABI source rebuild (not release artifact evidence)',flush=True)
     flags=['--target=x86_64-pc-windows-msvc','-std=c11','-Os','-ffreestanding','-fno-builtin','-fno-stack-protector','-fshort-wchar','-mno-red-zone','-fno-asynchronous-unwind-tables','-Wall','-Wextra','-Werror']
     subprocess.run(['clang',*flags,'-I',uefi,'-c',HERE/'ovmf_bootstrap.c','-o',r/'bootstrap.obj'],check=True,timeout=60)
     subprocess.run(['lld-link','/subsystem:efi_application','/entry:efi_main','/nodefaultlib','/machine:x64','/dynamicbase','/fixed:no',f'/out:{r}/BOOTX64.EFI',r/'bootstrap.obj'],check=True,timeout=60)
     sys.path.insert(0,str(uefi));from build_native import pe_check
-    pe_check(r/'BOOTX64.EFI');pe_check(r/'probe-real.efi');pe_check(uefi/'build/eject.efi')
+    pe_check(r/'BOOTX64.EFI');pe_check(r/'probe-real.efi');pe_check(r/'eject.efi');pe_check(r/'session.efi')
     boot=r/'boot.img'
     with boot.open('xb') as f:f.truncate(32<<20)
     for cmd in (['mkfs.fat','-F','16',boot],['mmd','-i',boot,'::EFI','::EFI/BOOT'],['mcopy','-i',boot,r/'BOOTX64.EFI','::EFI/BOOT/BOOTX64.EFI']):
@@ -74,7 +85,7 @@ def main():
         print('OVMF USB ready',s,flush=True)
         args=(f'https://127.0.0.1:{hp}',r/'synthetic/device.pem',r/'synthetic/token.txt')
         state=r/'session';session.initialize(state,*args,s['serial'],2 if a.two else 1,timeout=30,approved=True,boot_id=s['boot_id'])
-        sub=session.submit(state,*args,r/'probe-real.efi',uefi/'build/eject.efi',uefi/'build/session.efi',size_mib=4,timeout=30,artifact_names=['RESULT.TXT'])
+        sub=session.submit(state,*args,r/'probe-real.efi',r/'eject.efi',r/'session.efi',size_mib=4,timeout=30,artifact_names=['RESULT.TXT'])
         print('submitted',sub,flush=True)
         # No writes to the USB image outside the real firmware. The independent
         # OVMF boot shim waits for the selected MSC volume and invokes RUN.EFI.
@@ -96,7 +107,7 @@ def main():
             (r/'feedback.c').write_text(source)
             subprocess.run([sys.executable,uefi/'build_native.py','--source',r/'feedback.c','--output',r/'feedback.efi'],check=True,timeout=120)
             assert (r/'feedback.efi').read_bytes()!=(r/'probe-real.efi').read_bytes()
-            sub2=session.submit(state,*args,r/'feedback.efi',uefi/'build/eject.efi',size_mib=next_mib,timeout=30,artifact_names=['RESULT.TXT'])
+            sub2=session.submit(state,*args,r/'feedback.efi',r/'eject.efi',size_mib=next_mib,timeout=30,artifact_names=['RESULT.TXT'])
             print('submitted second',sub2,flush=True);assert not sub2['operator_start_required']
             receipt2=session.collect(state,*args,timeout=30,wait=240)
             print('receipt second',receipt2,flush=True)

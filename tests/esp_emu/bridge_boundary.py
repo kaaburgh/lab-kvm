@@ -119,9 +119,12 @@ def run_case(work, case):
                 peer.expect(8, ident, b'\x00\x00')
                 peer.send(21, ident)
                 reason = 'cannot safely cancel'
-            elif case == 'raw-config':
-                # A nonconforming peer must not bypass Bridge.config tracking.
-                peer.send(100, ident + 1, struct.pack('<BBBBHHH', 0, 9, 0, 0, 1, 0, 0))
+            elif case.startswith('raw-'):
+                # Refuse state changes regardless of direction/recipient bits.
+                rt,req,value,index = {'raw-config':(0,9,1,0),'raw-config-in':(0x80,9,1,0),
+                                      'raw-address-in':(0x80,5,1,0),'raw-interface-in':(0x81,11,0,0),
+                                      'raw-config-other':(0x81,9,1,0)}[case]
+                peer.send(100, ident + 1, struct.pack('<BBBBHHH', rt&128, req, rt, 0, value, index, 0))
                 reason = 'dedicated state transition'
             else:
                 raise AssertionError(case)
@@ -147,11 +150,11 @@ def run_case(work, case):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--work', required=True, type=Path)
-    p.add_argument('--case', choices=('configured-reset', 'reused-cancel', 'raw-config'), action='append')
+    p.add_argument('--case', choices=('configured-reset', 'reused-cancel', 'raw-config', 'raw-config-in', 'raw-address-in', 'raw-interface-in', 'raw-config-other'), action='append')
     a = p.parse_args()
     if not __debug__:
         p.error('assertions must be enabled')
-    for case in a.case or ('configured-reset', 'reused-cancel', 'raw-config'):
+    for case in a.case or ('configured-reset', 'reused-cancel', 'raw-config', 'raw-config-in', 'raw-address-in', 'raw-interface-in', 'raw-config-other'):
         run_case(a.work.resolve(strict=True), case)
 
 

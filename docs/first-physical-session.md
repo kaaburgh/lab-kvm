@@ -42,7 +42,7 @@ Commands must succeed in order. The no-reset options deliberately avoid automati
 
 ## B. Offline preparation (no hardware writes)
 
-Download `labkvm-esp32s3-managed-sd-UNFLASHED` and `labkvm-uefi-probe` from the exact reviewed candidate CI; do not use the inert default firmware. Confirm checkout SHA from CI/manifest; use the matching code. Verify:
+Download `labkvm-esp32s3-managed-sd-UNFLASHED` and `labkvm-uefi-probe` from the exact reviewed candidate CI (for future builds both are produced by Firmware build; historical candidate artifact IDs are recorded in LK-M2B3's evidence); do not use the inert default firmware. Confirm checkout SHA from CI/manifest; use the matching code. Verify:
 
 ```sh
 PYTHONPATH=host python3 -m lab_kvm.bundle verify --directory "$WORK/managed" --commit "$CANDIDATE_SHA"
@@ -98,7 +98,7 @@ PYTHONPATH=host python3 -m lab_kvm session collect --dir "$WORK/session-01" --ur
 
 Only after status says exported, identify the selected LabKVM volume in Shell and manually execute RUN.EFI once using the target’s physical keyboard. Remote HID is blocked throughout writable export and until actual clean return. If Wi-Fi drops, leave the USB device and media alone; the controller retries station association in the same boot at a bounded rate. Do not replay upload/export or re-arm automatically. Check exact boot ID and generation after recovery; if no recovery, stop without reset. Then repeat collect with `--wait 60` (read-only polling until actual returned). Success means session complete, nonce verified, result extracted, controller returned and exact generation. Do not repeat submit, reset, unplug, force-detach or clear journal after an ambiguous error. Capture optional; record observed Shell error and status if available.
 
-If one generation passes, repeat as a separate two-step session with a newly compiled second payload (native SDK or existing probe), same initial launch and no second keyboard action. After that, 20 iterations on each target, with no reset. Use a new directory each time, never reuse pending/inflight state. For stale SD file collisions choose an explicitly unused higher generation only after independent local inspection while media is not exported. See [host session](host-session.md).
+If one generation passes, repeat as a separate two-step session with a newly compiled second payload (native SDK or existing probe), same initial launch and no second keyboard action. Record descriptor/reconnect errors and the second staging duration: the wall-clock SIM run failed on a USB string descriptor during staging, while QEMU with `-icount` passed. Whether real firmware servicing stalls is unknown. On descriptor timeout, stop without retrying the mutation or resetting an exported medium. After that, 20 iterations on each target, with no reset. Use a new directory each time, never reuse pending/inflight state. For stale SD file collisions choose an explicitly unused higher generation only after independent local inspection while media is not exported. See [host session](host-session.md).
 
 ## Evidence to retain
 
