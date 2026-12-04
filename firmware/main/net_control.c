@@ -1,5 +1,8 @@
 /* Development HTTPS control. No plaintext fallback, no default credentials. */
 #include "net_control.h"
+#include "diag.h"
+#include "esp_system.h"
+#include <inttypes.h>
 #include "wifi_retry.h"
 #include "control.h"
 #include "storage_service.h"
@@ -138,6 +141,50 @@ static esp_err_t status_handler(httpd_req_t *r)
     return respond(r,"200 OK",body);
 }
 
+/* Read-only, bounded non-destructive page. The HTTPS server dispatches one
+ * handler at a time; the response buffer is never shared with event producers. */
+static esp_err_t logs_handler(httpd_req_t *r)
+{
+    if(!auth(r))return unauthorized(r);
+    if(r->content_len)return ESP_FAIL;
+    uint64_t after=0;
+    size_t n=httpd_req_get_hdr_value_len(r,"X-LabKVM-After");
+    if(n){
+        char text[21];
+        if(n>=sizeof text||httpd_req_get_hdr_value_str(r,"X-LabKVM-After",text,sizeof text)!=ESP_OK||
+           (n>1&&text[0]=='0'))
+            return respond(r,"400 Bad Request","{\"error\":\"invalid log cursor\"}");
+        for(size_t i=0;i<n;++i){
+            if(text[i]<'0'||text[i]>'9'||after>(UINT64_MAX-(uint64_t)(text[i]-'0'))/10)
+                return respond(r,"400 Bad Request","{\"error\":\"invalid log cursor\"}");
+            after=after*10+(uint64_t)(text[i]-'0');
+        }
+    }
+    diag_page page;
+    if(!diag_read(after,&page))
+        return respond(r,"409 Conflict","{\"error\":\"cursor ahead of this boot\"}");
+    static char body[3072];
+    int written=snprintf(body,sizeof body,
+        "{\"version\":1,\"serial\":\"%s\",\"boot_id\":\"%s\",\"oldest\":%" PRIu64
+        ",\"latest\":%" PRIu64 ",\"lost\":%" PRIu64 ",\"next\":%" PRIu64
+        ",\"uptime_us\":%" PRIu64 ",\"heap_free\":%" PRIu32 ",\"heap_min\":%" PRIu32 ",\"events\":[",
+        control_serial(),boot_id,page.oldest,page.latest,page.lost,page.next,
+        diag_now_us(),(uint32_t)esp_get_free_heap_size(),(uint32_t)esp_get_minimum_free_heap_size());
+    if(written<0||(size_t)written>=sizeof body)return ESP_FAIL;
+    size_t used=(size_t)written;
+    for(size_t i=0;i<page.count;++i){
+        diag_record *e=&page.records[i];
+        written=snprintf(body+used,sizeof body-used,
+            "%s{\"seq\":%" PRIu64 ",\"us\":%" PRIu64 ",\"event\":\"%s\",\"generation\":%" PRIu64 ",\"value\":%" PRIu32 "}",
+            i?",":"",e->seq,e->us,diag_name(e->code),e->generation,e->value);
+        if(written<0||(size_t)written>=sizeof body-used)return ESP_FAIL;
+        used+=(size_t)written;
+    }
+    if(sizeof body-used<3)return ESP_FAIL;
+    memcpy(body+used,"]}",3);
+    return respond(r,"200 OK",body);
+}
+
 static esp_err_t arm_handler(httpd_req_t *r)
 {
     if(!auth(r))return unauthorized(r);
@@ -149,8 +196,11 @@ static esp_err_t arm_handler(httpd_req_t *r)
         str_eq(j,"serial",control_serial())&&number(j,"lease_ms",1000,60000,&duration);
     cJSON_Delete(j);
     if(!valid)return respond(r,"400 Bad Request","{\"error\":\"invalid arm request\"}");
-    if(!control_arm(duration,&id))
+    if(!control_arm(duration,&id)){
+        diag_emit(DIAG_HID_ARM_REFUSED,0,0);
         return respond(r,"409 Conflict","{\"error\":\"not ready or already armed\"}");
+    }
+    diag_emit(DIAG_HID_ARM,0,duration);
     char body[96];
     snprintf(body,sizeof(body),"{\"lease_id\":%lu,\"last_seq\":0}",(unsigned long)id);
     return respond(r,"200 OK",body);
@@ -169,8 +219,11 @@ static esp_err_t key_handler(httpd_req_t *r)
         number(j,"hold_ms",20,250,&hold);
     cJSON_Delete(j);
     if(!valid)return respond(r,"400 Bad Request","{\"error\":\"invalid key request\"}");
-    if(!control_key(id,seq,(uint8_t)mod,(uint8_t)key,(uint16_t)hold))
+    if(!control_key(id,seq,(uint8_t)mod,(uint8_t)key,(uint16_t)hold)){
+        diag_emit(DIAG_HID_KEY_REFUSED,0,0);
         return respond(r,"409 Conflict","{\"error\":\"stale lease/sequence or busy\"}");
+    }
+    diag_emit(DIAG_HID_KEY,0,0); // never record key/modifier contents
     return respond(r,"202 Accepted","{\"result\":\"pending\"}");
 }
 
@@ -179,6 +232,7 @@ static esp_err_t disarm_handler(httpd_req_t *r)
     if(!auth(r))return unauthorized(r);
     if(r->content_len)return ESP_FAIL;
     control_force_disarm();
+    diag_emit(DIAG_HID_DISARM,0,0);
     return respond(r,"202 Accepted","{\"result\":\"disarm-requested\"}");
 }
 
@@ -210,6 +264,7 @@ static esp_err_t upload_handler(httpd_req_t *r)
     uint8_t *buf=malloc(8192);
     if(!buf){respond(r,"503 Service Unavailable","{\"error\":\"memory\"}");return ESP_FAIL;}
     if(!storage_upload_begin(generation,(uint32_t)r->content_len,digest)){
+        diag_emit(DIAG_UPLOAD_REFUSED,generation,0);
         free(buf);respond(r,"409 Conflict","{\"error\":\"storage unavailable or stale generation\"}");return ESP_FAIL;
     }
     control_force_disarm();
@@ -223,7 +278,8 @@ static esp_err_t upload_handler(httpd_req_t *r)
         left-=(uint32_t)n;
     }
     free(buf);
-    if(left){storage_upload_abort();respond(r,"422 Unprocessable Content","{\"error\":\"incomplete staging\"}");return ESP_FAIL;}
+    if(left){diag_emit(DIAG_UPLOAD_INCOMPLETE,generation,(uint32_t)r->content_len-left);storage_upload_abort();respond(r,"422 Unprocessable Content","{\"error\":\"incomplete staging\"}");return ESP_FAIL;}
+    diag_emit(DIAG_UPLOAD_RECEIVED,generation,(uint32_t)r->content_len);
     if(!storage_upload_finish())
         return respond(r,"422 Unprocessable Content","{\"error\":\"staging verification failed\"}");
     return respond(r,"200 OK","{\"storage\":\"staged\"}");
@@ -240,8 +296,10 @@ static esp_err_t export_handler(httpd_req_t *r)
         number(j,"generation",1,LABKVM_MAX_FILE_GENERATION,&generation);
     cJSON_Delete(j);
     if(!valid)return respond(r,"400 Bad Request","{\"error\":\"invalid export identity\"}");
-    if(!storage_request_export(generation,(uint64_t)(esp_timer_get_time()/1000)))
+    if(!storage_request_export(generation,(uint64_t)(esp_timer_get_time()/1000))){
+        diag_emit(DIAG_EXPORT_REFUSED,generation,0);
         return respond(r,"409 Conflict","{\"error\":\"generation is not staged\"}");
+    }
     control_force_disarm();
     return respond(r,"202 Accepted","{\"storage\":\"export-pending\"}");
 }
@@ -255,13 +313,13 @@ static esp_err_t download_handler(httpd_req_t *r)
     uint8_t *buf=malloc(8192);
     if(!buf)return respond(r,"503 Service Unavailable","{\"error\":\"memory\"}");
     FILE *f=storage_download_begin(generation);
-    if(!f){free(buf);return respond(r,"409 Conflict","{\"error\":\"generation not returned\"}");}
+    if(!f){diag_emit(DIAG_DOWNLOAD_REFUSED,generation,0);free(buf);return respond(r,"409 Conflict","{\"error\":\"generation not returned\"}");}
     char g[12];snprintf(g,sizeof g,"%lu",(unsigned long)generation);
     httpd_resp_set_type(r,"application/octet-stream");
     httpd_resp_set_hdr(r,"Cache-Control","no-store");
     httpd_resp_set_hdr(r,"X-LabKVM-Boot-Id",boot_id);
     httpd_resp_set_hdr(r,"X-LabKVM-Generation",g);
-    uint32_t left=storage_get_status().size;
+    uint32_t left=storage_get_status().size, total=left;
     char bytes[12];snprintf(bytes,sizeof bytes,"%lu",(unsigned long)left);
     httpd_resp_set_hdr(r,"X-LabKVM-Image-Bytes",bytes);
     int64_t deadline=esp_timer_get_time()+300000000LL;
@@ -272,14 +330,18 @@ static esp_err_t download_handler(httpd_req_t *r)
     }
     bool exact_size=!left&&fgetc(f)==EOF&&!ferror(f);
     storage_download_end(f);free(buf);
-    if(!exact_size)return ESP_FAIL; // close incomplete chunked response
-    return httpd_resp_send_chunk(r,NULL,0);
+    if(!exact_size){diag_emit(DIAG_DOWNLOAD_INCOMPLETE,generation,total-left);return ESP_FAIL;}
+    esp_err_t result=httpd_resp_send_chunk(r,NULL,0);
+    diag_emit(result==ESP_OK?DIAG_DOWNLOAD_COMPLETE:DIAG_DOWNLOAD_INCOMPLETE,generation,total-left);
+    return result;
 }
 
 static void retry_connect(void)
 {
     if(wifi_retry_take(&retry,(uint64_t)esp_timer_get_time())){
+        diag_emit(DIAG_WIFI_RETRY,0,0);
         if(esp_wifi_connect()!=ESP_OK){
+            diag_emit(DIAG_WIFI_RETRY_ERROR,0,0);
             wifi_retry_disconnected(&retry);
             ESP_LOGW(TAG,"Wi-Fi connection request failed; retry later");
         }
@@ -302,17 +364,23 @@ static void wifi_event(void *arg,esp_event_base_t base,int32_t id,void *data)
         wifi_retry_start(&retry);
         retry_connect();
     }else if(base==WIFI_EVENT && id==WIFI_EVENT_STA_DISCONNECTED){
+        wifi_event_sta_disconnected_t *event=data;
+        diag_emit(DIAG_WIFI_DISCONNECTED,0,event?(uint32_t)event->reason:0);
         control_force_disarm();
         wifi_retry_disconnected(&retry);
     }else if(base==WIFI_EVENT && id==WIFI_EVENT_STA_CONNECTED){
         wifi_retry_connected(&retry);
+        diag_emit(DIAG_WIFI_CONNECTED,0,0);
     }else if(base==WIFI_EVENT && id==WIFI_EVENT_STA_STOP){
         wifi_retry_stop(&retry);
+        diag_emit(DIAG_WIFI_STOP,0,0);
         control_force_disarm();
     }else if(base==IP_EVENT && id==IP_EVENT_STA_GOT_IP){
         ip_event_got_ip_t *event=data;
+        diag_emit(DIAG_WIFI_GOT_IP,0,0);
         ESP_LOGI(TAG,"LabKVM station IP: " IPSTR,IP2STR(&event->ip_info.ip));
     }else if(base==IP_EVENT && id==IP_EVENT_STA_LOST_IP){
+        diag_emit(DIAG_WIFI_LOST_IP,0,0);
         control_force_disarm();
         /* DHCP recovery remains with ESP-IDF; no forced disconnect. */
     }
@@ -389,6 +457,7 @@ esp_err_t labkvm_net_start(const char *boot_detail)
     e=httpd_ssl_start(&server,&ssl);if(e!=ESP_OK){stop_retry();esp_wifi_stop();return e;}
     const httpd_uri_t uris[]={
         {.uri="/v1/status",.method=HTTP_GET,.handler=status_handler},
+        {.uri="/v1/logs",.method=HTTP_GET,.handler=logs_handler},
         {.uri="/v1/arm",.method=HTTP_POST,.handler=arm_handler},
         {.uri="/v1/key",.method=HTTP_POST,.handler=key_handler},
         {.uri="/v1/disarm",.method=HTTP_POST,.handler=disarm_handler},

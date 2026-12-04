@@ -65,7 +65,7 @@ def main():
     if sha(exe)!='d2dc975ac07c97e9fe3cffa7a97cbb7b2a44bb66fd56fffcfa998a5bbb874784':raise RuntimeError('emulator executable mismatch')
     shutil.copyfile(d/NVS,root/'support'/NVS)
     run([sys.executable,'-m','pip','install','--no-index','--no-deps','--target',w/'wheels',d/WHEEL])
-    for name in ('setup.py','bench.py','session_test.py','boot_test.py'):shutil.copyfile(HERE/name,w/name)
+    for name in ('setup.py','bench.py','session_test.py','boot_test.py','check_diagnostics.py'):shutil.copyfile(HERE/name,w/name)
     (w/'results').mkdir();run([exe,'--version'],env=env)
     if a.prepare_only:print('Prepared',w);return
     run([sys.executable,w/'bench.py',a.workers,'--mode',a.mode,'--tag','candidate'],cwd=w,env=env)

@@ -34,6 +34,8 @@ jobs:
           /tmp/labkvm-key-test
           cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main tests/test_wifi_retry.c -o /tmp/labkvm-wifi-retry-test
           /tmp/labkvm-wifi-retry-test
+          cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/main/diag_ring.c tests/test_diag_ring.c -o /tmp/labkvm-diag-test
+          /tmp/labkvm-diag-test
   esp32s3:
     runs-on: ubuntu-24.04
     container:
@@ -80,6 +82,8 @@ jobs:
           path: managed-artifact/
 
   esp-emu-session:
+    env:
+      LABKVM_REQUIRE_DIAGNOSTICS: '1'
     needs: esp32s3
     runs-on: ubuntu-24.04
     container: debian:13
@@ -105,6 +109,7 @@ jobs:
             /tmp/labkvm-esp-emu-ci/results/candidate/i*/metrics.json
             /tmp/labkvm-esp-emu-ci/results/candidate/i*/emu.log
             /tmp/labkvm-esp-emu-ci/results/candidate/i*/host.log
+            /tmp/labkvm-esp-emu-ci/results/candidate/i*/*.jsonl
 
   uefi-release:
     runs-on: ubuntu-24.04
@@ -138,6 +143,8 @@ jobs:
             uefi/build/probe-native.efi
 
   esp-emu-ovmf:
+    env:
+      LABKVM_REQUIRE_DIAGNOSTICS: '1'
     needs: [esp32s3, uefi-release]
     runs-on: ubuntu-24.04
     container: debian:13
@@ -182,9 +189,13 @@ jobs:
             /tmp/labkvm-ovmf-ci/results/ovmf-hid/bridge.log
             /tmp/labkvm-ovmf-ci/results/ovmf-hid/emu.log
             /tmp/labkvm-ovmf-ci/results/ovmf-hid/qemu.log
+            /tmp/labkvm-ovmf-ci/results/ovmf-two/*.jsonl
+            /tmp/labkvm-ovmf-ci/results/ovmf-hid/*.jsonl
 
   # All actual-firmware quarantine fixtures; no hardware and no mutation replay.
   esp-emu-faults:
+    env:
+      LABKVM_REQUIRE_DIAGNOSTICS: '1'
     needs: esp32s3
     runs-on: ubuntu-24.04
     container: debian:13
@@ -252,3 +263,4 @@ jobs:
             /tmp/labkvm-fault-ci/results/ci-*/emu.log
             /tmp/labkvm-fault-ci/results/ci-*/proxy.log
             /tmp/labkvm-fault-ci/results/ci-*/offline-verified.json
+            /tmp/labkvm-fault-ci/results/ci-*/*.jsonl

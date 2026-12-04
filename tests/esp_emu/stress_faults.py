@@ -153,6 +153,11 @@ def peer(r, case, hp, up, cp, reset_mode):
     state = r/'session'
     usb = UsbPeer(up)
     observations = {}
+    diag_required=os.environ.get('LABKVM_REQUIRE_DIAGNOSTICS')=='1'
+    if diag_required:
+        import check_diagnostics as diag
+        os.environ['LABKVM_TRACE_FILE']=str(r/'host-trace.jsonl')
+    reset_number=0
     def current():
         return control.request(*args, '/v1/status', timeout=10)
     def poll(predicate, label):
@@ -167,6 +172,11 @@ def peer(r, case, hp, up, cp, reset_mode):
             time.sleep(.25)
         raise TimeoutError(label)
     def ctl(cmd):
+        nonlocal reset_number
+        if diag_required and cmd in ('reset','en low') and case!='reset-upload':
+            # No HTTPS query during the deliberately interrupted active upload.
+            reset_number+=1
+            diag.capture(args,r,f'device-before-reset-{reset_number}')
         if cmd in ('reset', 'en low') and usb is not None:
             usb.stop_polling()  # intentional fault; no HID transfer in flight
         with socket.create_connection(('127.0.0.1', cp), timeout=10) as c:
@@ -203,6 +213,9 @@ def peer(r, case, hp, up, cp, reset_mode):
     try:
         init = poll(lambda v: v['ready'] and v['connected'] and v['storage']=='idle' and not v['armed'], 'initial idle')
         boot = init['boot_id']; log('initial status', init)
+        if diag_required:
+            meta,events=diag.capture(args,r,'device-initial',boot)
+            diag.ordered(events,['boot','journal.open','storage.idle'])
         usb.no_medium()
         session.initialize(state, *args, init['serial'], 1, timeout=30, approved=True, boot_id=boot)
         if case in ('drop-upload','reset-upload','full-sd','leftover-recovery'):
@@ -298,6 +311,11 @@ def peer(r, case, hp, up, cp, reset_mode):
                     observations['eject_cbw']=tag;observations['eject_csw_read_before_fault']=False
                     observations['eject_callback_precondition']='inferred-from-ordering'
                     log('eject CBW acknowledged; no CSW read',tag,before)
+                    if diag_required:
+                        meta,events=diag.capture(args,r,'device-before-eject-fault',boot)
+                        diag.ordered(events,['journal.dirty','storage.exported','msc.eject_begin','msc.eject_prepared'],1)
+                        assert not any(e['event'] in ('msc.eject_complete_cb','journal.clean') and e['generation']==1 for e in events)
+                        observations['eject_callback_precondition']='observed-prepared-event-before-fault'
                 if case=='eject-chip-reset':
                     ctl('reset');usb.close();usb=None
                     v=poll(lambda v:v['boot_id']!=boot,'new boot after unacknowledged eject')
@@ -317,7 +335,7 @@ def peer(r, case, hp, up, cp, reset_mode):
                     assert st==0 and len(raw)==13, (st,raw.hex())
                     assert struct.unpack('<IIIB',raw)==(0x53425355,tag,0,0),raw.hex()
                     observations['post_reset_eject_csw']=raw.hex()
-                    observations['eject_callback_precondition']='confirmed-by-matching-success-csw-after-bot-reset'
+                    observations['eject_callback_precondition']='confirmed-by-matching-success-csw-after-bot-reset' if not diag_required else 'observed-prepared-event-and-matching-success-csw'
                     time.sleep(1)
                     after_csw=current();log('status after old CSW',after_csw)
                     assert after_csw['storage']!='returned','BOT reset led to returned after stale CSW'
@@ -378,6 +396,32 @@ def peer(r, case, hp, up, cp, reset_mode):
             reject(lambda:control.request(*args,'/v1/storage/export',{'boot_id':v['boot_id'],'generation':1},timeout=10),'HTTP 409',kinds)
             reject(lambda:storage.download(*args,v['boot_id'],1,r/'forbidden.img',timeout=10),'HTTP 409',kinds)
             assert not (r/'forbidden.img').exists()
+        if diag_required:
+            meta,events=diag.capture(args,r,'device-final',v['boot_id'])
+            names=[e['event'] for e in events]
+            assert meta['status']['storage']==v['storage'],(meta,v)
+            if case in ('drop-upload','full-sd'):
+                diag.ordered(events,['storage.uploading','storage.failed'],1)
+                assert ('upload.incomplete' if case=='drop-upload' else 'stage.error') in names
+            elif case=='reset-upload':
+                assert meta['boot_id']!=boot and 'storage.idle' in names and 'storage.uploading' not in names
+            elif case=='leftover-recovery':
+                diag.nominal(events,2,4<<20)
+            elif case in ('dirty-reset','eject-chip-reset'):
+                assert meta['boot_id']!=boot
+                assert any(e['event']=='journal.open' and e['generation']==1 and e['value']==1 for e in events)
+                diag.ordered(events,['journal.open','storage.quarantined'],1)
+            elif case=='clean-reset':
+                assert meta['boot_id']!=boot
+                assert any(e['event']=='journal.open' and e['generation']==1 and e['value']==0 for e in events)
+                diag.ordered(events,['journal.open','storage.idle'],1)
+            elif case in USB_FAULTS:
+                diag.ordered(events,['journal.dirty','storage.exported','storage.quarantined'],1)
+                assert 'journal.clean' not in names
+            else:
+                diag.nominal(events,1,4<<20)
+            observations['diagnostics_verified']=True
+            diag.trace_check(r)
         if usb is not None:
             usb.close();usb=None
         log('final status',v)

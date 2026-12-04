@@ -257,7 +257,7 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 ### LK-M2B3 — Preflight review #37
 - **Status:** Implemented, validation incomplete
 - **Priority:** Critical
-- **Depends on:** LK-M2B2
+- **Depends on:** LK-M2B2, LK-LOG0
 - **Evidence:** SOURCE: [review #37](https://github.com/kaaburgh/lab-kvm/issues/37), one physical runbook, exact Mac FAT smoke, rate-limited same-boot station retry, writable export HID restriction, stable authenticated startup diagnostic. No physical evidence.
 - **Evidence (2026-12-02, intended Mac BUILD/FAT):** [operator preflight](https://github.com/kaaburgh/lab-kvm/pull/39#issuecomment-7346050314) PASS for historical PR head `6545fa4d7b50b12295cae5ceadd801cfd448147b`, CI merge `8b20e70f57be843d39a5136ea3698fb0c135c761`, Darwin ARM64 26.7, Python 3.14.5, mtools 4.0.50; 53 host tests (6 skips), 7 FAT tests, 4 PE checks, 2 real payload FAT roundtrips. This exact archived candidate is not superseded by later SIM-only edits or an EFI recipe rebuild. A different candidate requires its own gate.
 - **Open timing risk:** wall-clock OVMF attempt timed out on a USB string descriptor during second staging; `-icount` changes relative guest timing, not a demonstration of physical USB liveness. After one real 4 MiB report, record physical descriptor/reconnect behavior during second staging; stop without replay or reset on timeout.
@@ -340,3 +340,13 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Acceptance:** 20 real sequential 4 MiB OVMF reports in one boot with verified receipt/SD/previous-result hashes; bounded fault suite with fail-closed behavior and independent offline checks; characterize 64 MiB transfer boundary without weakening production timeouts. Distinguish TCP interruption from actual Wi-Fi loss and controlled emulated reset from physical power failure.
 - **Slice budget:** 3/3; endurance, bounded fault suite and size-boundary characterization verified within SIM scope. True AP association recovery deferred pending supported mechanism or physical test. Collect recovery deferred according to review #37; no mutation replay.
 - **Estimated scope:** Large.
+
+### LK-LOG0 — Bounded device and host diagnostic journal
+- **Status:** Completed (contract scope)
+- **Priority:** Critical
+- **Execution:** CLOUD / SIM
+- **Depends on:** LK-EMU4, LK-EMU5
+- **Scope:** requested before first physical session. Static RAM ring, read-only authenticated paged HTTPS, host snapshot/trace, actual simulator validation. No UART, USB CDC, persistent device log, replay or new storage ownership behavior. New binary requires its own candidate Mac gate, not the historical preflight.
+- **Evidence (2026-12-04, NATIVE/CI/SIM):** [PR #42](https://github.com/kaaburgh/lab-kvm/pull/42), implementation `721f04d`, tested merge `50adab7`, [firmware workflow](https://github.com/kaaburgh/lab-kvm/actions/runs/47335622509). Managed app SHA-256 `9425f55c60294c00474be17142c7533fbbef8be92b1f90a38afa7a2f463c2ab1`. Native ASan/UBSan ring tests, host unit tests (Linux/macOS), C/contract/UEFI checks passed; 4 MiB session, all 15 fault executions, real OVMF 4/8 MiB feedback and direct SD verification passed. Three eject fault windows directly observed `msc.eject_prepared` before reset, with no clean/complete event. Initial HID observation-window timeout despite actual key/release; unchanged [retry](https://github.com/kaaburgh/lab-kvm/actions/runs/47335622509/job/145056814739) passed real OVMF HID, neutral release and 35-event diagnostic snapshot. Timeout cause unresolved; retained initial and retry evidence. Independent archive checks found 45 initial snapshots, 1318 event rows (including overlapping snapshots), 312 paired host operations and zero reported losses; retry snapshots also verified. Local raw HTTPS test of exact CI binary confirmed 401/400/409, repeated reads and new boot identity after reset, unchanged SD. No physical or timing-overhead proof. See [diagnostics](docs/diagnostics.md).
+- **Acceptance:** native ring wrap/page tests, host validation and private trace tests; exact same-workflow managed binary real 4 MiB session, actual OVMF feedback/HID, all fault matrix scenarios with device snapshots, direct prepared-eject observation before chip/bus/BOT reset, authenticated read-only access and cursor refusal. No secrets or raw media in uploaded evidence. Distinguish SIM and physical performance. Device reset discards unsaved RAM events; no AP/power-loss proof.
+- **Estimated scope:** Medium.

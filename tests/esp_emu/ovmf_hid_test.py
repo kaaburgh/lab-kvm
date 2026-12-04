@@ -16,6 +16,10 @@ def main():
     from lab_kvm import control
     from build_native import pe_check
     subprocess.run([sys.executable,work/'setup.py',r],check=True,env=env,stdout=subprocess.DEVNULL)
+    diag_required=os.environ.get('LABKVM_REQUIRE_DIAGNOSTICS')=='1'
+    if diag_required:
+        import check_diagnostics as diag
+        os.environ['LABKVM_TRACE_FILE']=str(r/'host-trace.jsonl')
     uefi=work/'src/uefi'
     flags=['--target=x86_64-pc-windows-msvc','-std=c11','-Os','-ffreestanding','-fno-builtin','-fno-stack-protector','-fshort-wchar','-mno-red-zone','-fno-asynchronous-unwind-tables','-Wall','-Wextra','-Werror']
     subprocess.run(['clang',*flags,'-I',uefi,'-c',HERE/'ovmf_hid_probe.c','-o',r/'probe.obj'],check=True)
@@ -72,6 +76,10 @@ def main():
         reports=re.findall(r'^HID report ([0-9a-f]{16})$',log,re.M)
         assert [x for x in reports if x!='0'*16]==['0000040000000000'],reports
         assert '0'*16 in reports[reports.index('0000040000000000')+1:]
+        if diag_required:
+            meta,events=diag.capture(args,r,'device-final',s['boot_id'])
+            diag.ordered(events,['hid.arm','hid.key_accepted','hid.disarm_requested'])
+            diag.trace_check(r)
         result={'pass':True,'received':'a','neutral_after_press':True,'non_neutral_reports':1,'guest_observation_window_ms':2000,'storage':'idle','same_boot':True,'no_qmp':True}
         (r/'verified.json').write_text(json.dumps(result,indent=2)+'\n');print(result,flush=True)
     finally:

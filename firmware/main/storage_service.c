@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "storage_service.h"
+#include "diag.h"
 #include "msc_media.h"
 #include "control.h"
 #include "freertos/FreeRTOS.h"
@@ -20,8 +21,25 @@ static void acquire(void){xSemaphoreTake(lock,portMAX_DELAY);}
 static void release(void){xSemaphoreGive(lock);}
 static void phase(storage_phase p)
 {
+    storage_phase old=status.phase;
     status.phase=p;
     atomic_store(&block_hid,p==STORAGE_UPLOADING||p==STORAGE_EXPORT_PENDING||p==STORAGE_EXPORTED||p==STORAGE_DOWNLOADING||p==STORAGE_QUARANTINED);
+    if(old!=p){
+        diag_code code;
+        switch(p){
+        case STORAGE_IDLE:code=DIAG_STORAGE_IDLE;break;
+        case STORAGE_UPLOADING:code=DIAG_STORAGE_UPLOADING;break;
+        case STORAGE_STAGED:code=DIAG_STORAGE_STAGED;break;
+        case STORAGE_EXPORT_PENDING:code=DIAG_STORAGE_EXPORT_PENDING;break;
+        case STORAGE_EXPORTED:code=DIAG_STORAGE_EXPORTED;break;
+        case STORAGE_RETURNED:code=DIAG_STORAGE_RETURNED;break;
+        case STORAGE_DOWNLOADING:code=DIAG_STORAGE_DOWNLOADING;break;
+        case STORAGE_FAILED:code=DIAG_STORAGE_FAILED;break;
+        case STORAGE_QUARANTINED:code=DIAG_STORAGE_QUARANTINED;break;
+        default:return;
+        }
+        diag_emit(code,status.generation?status.generation:status.media_generation,status.size);
+    }
 }
 
 bool storage_init(const char *dir,media_journal *journal)

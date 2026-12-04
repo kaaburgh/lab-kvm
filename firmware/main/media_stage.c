@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "media_stage.h"
+#include "diag.h"
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
@@ -56,7 +57,12 @@ bool media_stage_append(media_stage *s,const void *bytes,uint32_t size)
 {
     if(!s->input||!s->output||s->failed||!bytes||!size||
        size>s->size-s->written)return false;
-    if(fwrite(bytes,1,size,s->input)!=size||fwrite(bytes,1,size,s->output)!=size){
+    uint64_t started=diag_now_us();
+    bool ok=fwrite(bytes,1,size,s->input)==size&&fwrite(bytes,1,size,s->output)==size;
+    s->diag_write_us+=diag_now_us()-started;
+    if(!ok){
+        diag_emit(DIAG_STAGE_WRITE_US,s->generation,diag_us(s->diag_write_us));
+        diag_emit(DIAG_STAGE_ERROR,s->generation,1);
         media_stage_abort(s);return false;
     }
     s->written+=size;return true;
@@ -108,16 +114,31 @@ bool media_sha256_file(const char *path,uint32_t size,uint8_t digest[32])
     return ok;
 }
 
+static bool timed_hash(media_stage *s,const char *path,uint8_t digest[32],diag_code code)
+{
+    uint64_t started=diag_now_us();
+    bool ok=media_sha256_file(path,s->size,digest);
+    diag_emit(code,s->generation,diag_us(diag_now_us()-started));
+    return ok;
+}
+
 bool media_stage_finish(media_stage *s)
 {
     if(!s->input||!s->output||s->failed||s->written!=s->size){
         media_stage_abort(s);return false;
     }
-    bool a=sync_close(&s->input),b=sync_close(&s->output);
+    diag_emit(DIAG_STAGE_WRITE_US,s->generation,diag_us(s->diag_write_us));
+    uint64_t started=diag_now_us();
+    bool a=sync_close(&s->input);
+    diag_emit(DIAG_STAGE_SYNC_INPUT_US,s->generation,diag_us(diag_now_us()-started));
+    started=diag_now_us();
+    bool b=sync_close(&s->output);
+    diag_emit(DIAG_STAGE_SYNC_OUTPUT_US,s->generation,diag_us(diag_now_us()-started));
     uint8_t x[32],y[32];
-    if(!a||!b||!media_sha256_file(s->input_path,s->size,x)||
-       !media_sha256_file(s->output_path,s->size,y)||
+    if(!a||!b||!timed_hash(s,s->input_path,x,DIAG_STAGE_HASH_INPUT_US)||
+       !timed_hash(s,s->output_path,y,DIAG_STAGE_HASH_OUTPUT_US)||
        memcmp(x,s->expected,32)||memcmp(y,s->expected,32)){
+        diag_emit(DIAG_STAGE_ERROR,s->generation,2);
         media_stage_abort(s);return false;
     }
     s->complete=true;return true;

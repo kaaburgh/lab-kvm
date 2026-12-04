@@ -10,6 +10,7 @@ import stat
 import tempfile
 import time
 from . import control
+from .trace import operation
 from .image import SUPPORTED_IMAGE_SIZES
 MAX_GENERATION = 0x0fffffff
 
@@ -23,6 +24,7 @@ def _budget(con,deadline,timeout):
     if left<=0:raise control.ControlError("Transfer deadline; query status, do not replay upload")
     if con.sock is not None:con.sock.settimeout(min(timeout,left))
 
+@operation("upload")
 def upload(url,ca,token_file,boot_id,generation,path: Path,timeout=300):
     headers=identity(boot_id,generation)
     con,token=control.connection(url,ca,token_file,timeout,300)
@@ -58,6 +60,7 @@ def upload(url,ca,token_file,boot_id,generation,path: Path,timeout=300):
         raise control.ControlError("Upload outcome uncertain; query status, do not replay") from exc
     finally:con.close()
 
+@operation("download")
 def download(url,ca,token_file,boot_id,generation,output: Path,timeout=300,*,expected_bytes=None):
     headers=identity(boot_id,generation)
     if expected_bytes is not None and expected_bytes not in SUPPORTED_IMAGE_SIZES:
