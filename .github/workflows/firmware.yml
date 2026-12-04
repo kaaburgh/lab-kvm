@@ -201,6 +201,7 @@ jobs:
           python3 -m venv --system-site-packages /tmp/labkvm-venv
           /tmp/labkvm-venv/bin/python tests/esp_emu/prepare_ci.py --repo "$GITHUB_WORKSPACE" --artifact "$GITHUB_WORKSPACE/managed-artifact" --commit "$GITHUB_SHA" --work /tmp/labkvm-hid-ci --prepare-only
           cp tests/esp_emu/usbredir_probe.py /tmp/labkvm-hid-ci/
+      - run: /tmp/labkvm-venv/bin/python tests/esp_emu/test_ovmf_hid_reports.py
       - run: /tmp/labkvm-venv/bin/python tests/esp_emu/ovmf_hid_test.py --work /tmp/labkvm-hid-ci --qemu qemu-system-x86_64 --ovmf-code /usr/share/OVMF/OVMF_CODE_4M.fd --ovmf-vars /usr/share/OVMF/OVMF_VARS_4M.fd
       - uses: actions/upload-artifact@v4
         if: always()
@@ -212,6 +213,7 @@ jobs:
             /tmp/labkvm-hid-ci/results/ovmf-hid*/observation.json
             /tmp/labkvm-hid-ci/results/ovmf-hid*/serial.log
             /tmp/labkvm-hid-ci/results/ovmf-hid*/bridge.log
+            /tmp/labkvm-hid-ci/results/ovmf-hid*/hid-reports.log
             /tmp/labkvm-hid-ci/results/ovmf-hid*/emu.log
             /tmp/labkvm-hid-ci/results/ovmf-hid*/qemu.log
 

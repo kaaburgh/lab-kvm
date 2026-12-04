@@ -7,6 +7,12 @@ TRANSPORT_WALL_S=30
 OBSERVATION_WALL_S=120
 PROGRESS=(500,1000,1500,2000)
 
+def parse_hid_reports(log):
+    """Dedicated append-only trace; fail on malformed records, never skip them."""
+    reports=log.splitlines()
+    assert all(re.fullmatch(r'[0-9a-f]{16}',x) for x in reports),reports
+    return reports
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--work',type=Path,required=True)
@@ -35,7 +41,10 @@ def main():
     # Diagnostic-only addition: record real outgoing keyboard reports. No state changes.
     source=(work/'usbredir_probe.py').read_text();line="                self.r.send(INTERRUPT,0,struct.pack('<BBH',ep,st,len(b))+b)\n"
     assert source.count(line)==1
-    bridge=r/'usbredir_hid_probe.py';bridge.write_text(source.replace(line,"                if ep==0x81 and st==0:print('HID report',b.hex(),flush=True)\n"+line))
+    bridge=r/'usbredir_hid_probe.py'
+    # Separate from threaded diagnostic stdout: complete records must not be
+    # hidden by interleaving with unrelated USB request lines.
+    bridge.write_text(source.replace(line,"                if ep==0x81 and st==0:\n                    with open('hid-reports.log','a',encoding='ascii') as hid_log:hid_log.write(b.hex()+'\\n')\n"+line))
     ports=[]
     for _ in range(3):s=socket.socket();s.bind(('127.0.0.1',0));ports.append(s)
     hp,up,rp=[s.getsockname()[1] for s in ports]
@@ -83,8 +92,8 @@ def main():
         while True:
             alive()
             elapsed=time.monotonic()-start
-            serial=read('serial.log');log=read('bridge.log')
-            reports=re.findall(r'^HID report ([0-9a-f]{16})$',log,re.M)
+            serial=read('serial.log');log=read('hid-reports.log')
+            reports=parse_hid_reports(log)
             nonneutral=[x for x in reports if x!='0'*16]
             assert nonneutral in ([],['0000040000000000']),nonneutral
             assert serial.count('LabKVM HID received a')<=1,serial
@@ -119,9 +128,9 @@ def main():
         control.request(*args,'/v1/disarm',timeout=10)
         final=control.request(*args,'/v1/status',timeout=10)
         assert final['boot_id']==s['boot_id'] and not final['armed'] and final['storage']=='idle' and final['storage_generation']==0 and final['media_generation']==0
-        serial=read('serial.log');log=read('bridge.log')
+        serial=read('serial.log');log=read('hid-reports.log')
         assert serial.count('LabKVM HID received a')==1 and 'LabKVM HID unexpected key' not in serial
-        reports=re.findall(r'^HID report ([0-9a-f]{16})$',log,re.M)
+        reports=parse_hid_reports(log)
         assert [x for x in reports if x!='0'*16]==['0000040000000000'],reports
         assert '0'*16 in reports[reports.index('0000040000000000')+1:]
         result={'pass':True,'received':'a','neutral_after_press':True,'non_neutral_reports':1,'guest_observation_window_ms':2000,'storage':'idle','same_boot':True,'no_qmp':True}
