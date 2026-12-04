@@ -1,4 +1,4 @@
-import sys,time,json,struct,hashlib,traceback,subprocess,threading,queue
+import os,sys,time,json,struct,hashlib,traceback,subprocess,threading,queue
 from pathlib import Path
 from cosim_tcp import wire
 from lab_kvm import control,storage,session,image
@@ -7,6 +7,45 @@ assert size_mib in (4,8,16,32,64)
 sectors=size_mib*2048
 r=Path(sys.argv[1]).resolve(); base=r/'synthetic'; args=(f'https://127.0.0.1:{sys.argv[2]}',base/'device.pem',base/'token.txt'); negative=sys.argv[4]=='negative'; count=1 if sys.argv[4]=='single' else 2; t=time.monotonic()
 def log(*v): print(round(time.monotonic()-t,3),*v,flush=True)
+if os.environ.get('LABKVM_PROFILE')=='1':
+ # Observe the existing TLS client's timing; do not modify bytes, headers,
+ # credentials, response or production timeouts. No device-facing extra request.
+ active=None
+ real_connection=control.connection
+ def instrumented_connection(*args,**kwargs):
+  con,token=real_connection(*args,**kwargs)
+  phase=active
+  if phase is None:return con,token
+  send=con.send;response=con.getresponse;connect=con.connect
+  counters={'send_calls':0,'send_bytes':0,'send_s':0.0,'connect_s':0.0}
+  def measure_connect():
+   t0=time.monotonic()
+   try:return connect()
+   finally:counters['connect_s']+=time.monotonic()-t0
+  def measure_send(data):
+   t0=time.monotonic()
+   try:return send(data)
+   finally:
+    counters['send_calls']+=1
+    if isinstance(data,(bytes,bytearray,memoryview)):counters['send_bytes']+=len(data)
+    counters['send_s']+=time.monotonic()-t0
+  def measure_response():
+   t0=time.monotonic();log('HTTP',phase,'body queued',json.dumps(counters))
+   try:return response()
+   finally:log('HTTP',phase,'response headers wait',round(time.monotonic()-t0,3))
+  con.connect=measure_connect;con.send=measure_send;con.getresponse=measure_response
+  return con,token
+ control.connection=instrumented_connection
+ def timed(name,fn):
+  def call(*args,**kwargs):
+   global active
+   start=time.monotonic();log('PHASE',name,'start');active=name
+   try:return fn(*args,**kwargs)
+   finally:
+    active=None;log('PHASE',name,'end',round(time.monotonic()-start,3))
+  return call
+ storage.upload=timed('upload',storage.upload)
+ storage.download=timed('download',storage.download)
 # Wall-clock budget only: leave emulated transfer timing unchanged.
 s=wire.connect(int(sys.argv[3])); s.settimeout(540); wire.send(s,wire.register('labkvm-test',wire.usb_host_claim())); topic,p=wire.recv(s); assert wire.accepted(p)[0],p
 now=0; ident=0; tag=0

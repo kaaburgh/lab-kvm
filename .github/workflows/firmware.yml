@@ -182,3 +182,73 @@ jobs:
             /tmp/labkvm-ovmf-ci/results/ovmf-hid/bridge.log
             /tmp/labkvm-ovmf-ci/results/ovmf-hid/emu.log
             /tmp/labkvm-ovmf-ci/results/ovmf-hid/qemu.log
+
+  # All actual-firmware quarantine fixtures; no hardware and no mutation replay.
+  esp-emu-faults:
+    needs: esp32s3
+    runs-on: ubuntu-24.04
+    container: debian:13
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        include:
+          - group: upload
+            cases: drop-upload reset-upload leftover-recovery
+            reset_mode: reset
+          - group: return
+            cases: network-outage drop-download full-sd
+            reset_mode: reset
+          - group: reset
+            cases: dirty-reset clean-reset bus-reset-unsynced bus-reset-synced
+            reset_mode: reset
+          - group: eject
+            cases: eject-chip-reset eject-bot-reset eject-bus-reset
+            reset_mode: reset
+          - group: en
+            cases: dirty-reset clean-reset
+            reset_mode: en
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates python3 python3-venv python3-cryptography openssl mtools dosfstools
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: labkvm-esp32s3-managed-sd-UNFLASHED
+          path: managed-artifact
+      - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 -m venv --system-site-packages /tmp/labkvm-venv
+          /tmp/labkvm-venv/bin/python tests/esp_emu/test_fault_poller.py
+          /tmp/labkvm-venv/bin/python tests/esp_emu/prepare_ci.py --repo "$GITHUB_WORKSPACE" --artifact "$GITHUB_WORKSPACE/managed-artifact" --commit "$GITHUB_SHA" --work /tmp/labkvm-fault-ci --prepare-only
+          for file in stress_faults.py usbredir_probe.py net_proxy.py; do
+            cp "tests/esp_emu/$file" /tmp/labkvm-fault-ci/
+          done
+      - name: Run independent fresh-board fault cases
+        env:
+          CASES: ${{ matrix.cases }}
+          RESET_MODE: ${{ matrix.reset_mode }}
+        run: |
+          set -eu
+          failed=0
+          for case in $CASES; do
+            set -- --work /tmp/labkvm-fault-ci --tag ci --case "$case"
+            if [ "$RESET_MODE" = en ]; then set -- "$@" --en-cycle; fi
+            if /tmp/labkvm-venv/bin/python -u /tmp/labkvm-fault-ci/stress_faults.py "$@"; then
+              echo "PASS: $case ($RESET_MODE)"
+            else
+              echo "FAIL: $case ($RESET_MODE)"
+              failed=1
+            fi
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: labkvm-fault-evidence-${{ matrix.group }}
+          if-no-files-found: warn
+          path: |
+            /tmp/labkvm-fault-ci/results/ci-*/host.log
+            /tmp/labkvm-fault-ci/results/ci-*/emu.log
+            /tmp/labkvm-fault-ci/results/ci-*/proxy.log
+            /tmp/labkvm-fault-ci/results/ci-*/offline-verified.json
