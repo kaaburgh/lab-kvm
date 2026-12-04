@@ -340,3 +340,13 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Acceptance:** 20 real sequential 4 MiB OVMF reports in one boot with verified receipt/SD/previous-result hashes; bounded fault suite with fail-closed behavior and independent offline checks; characterize 64 MiB transfer boundary without weakening production timeouts. Distinguish TCP interruption from actual Wi-Fi loss and controlled emulated reset from physical power failure.
 - **Slice budget:** 3/3; endurance, bounded fault suite and size-boundary characterization verified within SIM scope. True AP association recovery deferred pending supported mechanism or physical test. Collect recovery deferred according to review #37; no mutation replay.
 - **Estimated scope:** Large.
+
+### LK-EMU6 — Diagnose and stabilize OVMF HID guest observation
+- **Status:** Implemented, validation incomplete
+- **Priority:** High
+- **Execution:** CLOUD / SIM
+- **Depends on:** LK-EMU4, LK-EMU5
+- **Problem / question:** [#45](https://github.com/kaaburgh/lab-kvm/issues/45). Failed runs 47374343052 and 47382702772 show one actual key, subsequent neutral USB reports, no guest completion marker. The 30 s host wait conflates transport and a guest Stall-based observation window under QEMU icount. Root cause not yet proven.
+- **Evidence:** SOURCE: separate unchanged 30 s transport budget and bounded 120 s total host observation budget, guest progress every 50 completed 10 ms stalls, check key after the full 200 stalls, explicit guest errors, first-seen monotonic wall timings; independent same-candidate HID CI job. No retry of a key mutation, no production or physical change. SIM acceptance pending.
+- **Acceptance:** actual fresh virtual boards with one real key, neutral after press, all 200 completed guest stalls and no duplicate key, same boot and disarmed/idle final status. Record wall time to each milestone and failures; distinguish transport failure from incomplete guest progress. Investigate whether a slow run completes after the former 30 s deadline rather than asserting a cause from matching symptoms alone. Preserve historical negative evidence and existing physical gates.
+- **Estimated scope:** Small.
