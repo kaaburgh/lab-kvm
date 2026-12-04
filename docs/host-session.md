@@ -41,8 +41,8 @@ receipt fields, wall time and elapsed milliseconds, including diagnostic
 collection failures. Diagnostics are best effort and do not authorize any
 mutation or advance the session. USB reset/unplug notification may coalesce;
 completion callback records execution, not independent proof of CSW receipt.
-Stage write time sums fwrite calls; sync-close includes fflush/fsync/close,
-verification includes file reread and SHA-256. These are elapsed times, not
+Stage write time sums fwrite calls; fsync-us sums actual fsync calls only,
+sync-close includes fflush/fsync/close, verification includes file reread and SHA-256. These are elapsed times, not
 raw SD latency. On failure before init or after reset, inspect status then
 explicitly select the current boot:
 

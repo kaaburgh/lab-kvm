@@ -31,9 +31,17 @@ static FILE *new_file(const char *path)
     return f;
 }
 
+static void report_write(media_stage *s)
+{
+    if(!s->write_logged){
+        s->write_logged=true;
+        event_log_emit("stage.write-us",s->generation,s->write_us>INT32_MAX?INT32_MAX:(int32_t)s->write_us);
+    }
+}
+
 void media_stage_abort(media_stage *s)
 {
-    event_log_emit("stage.write-us",s->generation,s->write_us>INT32_MAX?INT32_MAX:(int32_t)s->write_us);
+    report_write(s);
     if(s->input)fclose(s->input);
     if(s->output)fclose(s->output);
     s->input=s->output=NULL;s->failed=true;s->complete=false;
@@ -67,10 +75,15 @@ bool media_stage_append(media_stage *s,const void *bytes,uint32_t size)
     s->written+=size;return true;
 }
 
-static bool sync_close(FILE **f)
+static bool sync_close(FILE **f,uint64_t *fsync_us)
 {
     if(!*f)return false;
-    bool ok=fflush(*f)==0&&fsync(fileno(*f))==0;
+    bool ok=fflush(*f)==0;
+    if(ok){
+        uint64_t start=event_log_now();
+        ok=fsync(fileno(*f))==0;
+        *fsync_us+=event_log_now()-start;
+    }
     if(fclose(*f)!=0)ok=false;
     *f=NULL;return ok;
 }
@@ -118,9 +131,10 @@ bool media_stage_finish(media_stage *s)
     if(!s->input||!s->output||s->failed||s->written!=s->size){
         media_stage_abort(s);return false;
     }
-    event_log_emit("stage.write-us",s->generation,s->write_us>INT32_MAX?INT32_MAX:(int32_t)s->write_us);
-    uint64_t start=event_log_now();
-    bool a=sync_close(&s->input),b=sync_close(&s->output);
+    report_write(s);
+    uint64_t start=event_log_now(),fsync_us=0;
+    bool a=sync_close(&s->input,&fsync_us),b=sync_close(&s->output,&fsync_us);
+    event_log_emit("stage.fsync-us",s->generation,fsync_us>INT32_MAX?INT32_MAX:(int32_t)fsync_us);
     event_log_emit("stage.sync-close-us",s->generation,event_log_elapsed(start));
     uint8_t x[32],y[32];
     start=event_log_now();

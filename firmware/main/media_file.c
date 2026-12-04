@@ -18,9 +18,13 @@ void media_file_init(media_file *f, uint64_t last_generation)
     media_init(&f->state, last_generation, true);
 }
 
-static bool sync_stream(FILE *stream)
+static bool sync_stream(FILE *stream,uint64_t generation)
 {
-    return fflush(stream) == 0 && fsync(fileno(stream)) == 0;
+    if(fflush(stream)!=0)return false;
+    uint64_t start=event_log_now();
+    bool ok=fsync(fileno(stream))==0;
+    event_log_emit("msc.fsync-us",generation,event_log_elapsed(start));
+    return ok;
 }
 
 static bool attach(media_file *f, FILE *stream, uint64_t generation, bool writable)
@@ -33,7 +37,7 @@ static bool attach(media_file *f, FILE *stream, uint64_t generation, bool writab
     if (fseek(stream, 0, SEEK_END)) return false;
     long size = ftell(stream);
     if (size <= 0 || size % 512 || fseek(stream, 0, SEEK_SET)) return false;
-    if (writable && !sync_stream(stream)) return false;
+    if (writable && !sync_stream(stream,generation)) return false;
     if (!media_publish(&f->state, generation, (uint64_t)size)) return false;
     if (!media_prepare_export(&f->state, generation, writable)) {
         media_fault(&f->state);
@@ -82,7 +86,7 @@ bool media_file_sync(media_file *f, uint64_t generation)
     if (!f->stream || f->state.generation != generation || f->state.in_flight ||
         (f->state.phase != MEDIA_RO && f->state.phase != MEDIA_RW)) return false;
     if (f->state.phase == MEDIA_RO) return true;
-    if (sync_stream(f->stream)) return true;
+    if (sync_stream(f->stream,generation)) return true;
     media_fault(&f->state);
     return false;
 }
@@ -101,7 +105,7 @@ bool media_file_prepare_detach_rw(media_file *f, uint64_t generation, media_barr
     if (!f->stream || !f->journal_store || f->state.phase != MEDIA_RW ||
         f->state.in_flight || !media_begin_detach(&f->state, generation, barrier)) return false;
     uint64_t start=event_log_now();
-    bool synced = sync_stream(f->stream);
+    bool synced = sync_stream(f->stream,generation);
     event_log_emit("msc.sync-us",generation,event_log_elapsed(start));
     start=event_log_now();
     bool closed = fclose(f->stream) == 0;

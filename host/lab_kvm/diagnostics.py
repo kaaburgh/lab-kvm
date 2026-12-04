@@ -135,7 +135,7 @@ def verify_generation(directory, generation):
     log = snapshots[-1]
     assert log["overwritten"] == 0
     names = [e["event"] for e in log["events"] if e["generation"] == generation]
-    expected = ["uploading", "stage.write-us", "stage.sync-close-us", "stage.verify-us", "staged",
+    expected = ["uploading", "stage.write-us", "stage.fsync-us", "stage.sync-close-us", "stage.verify-us", "staged",
                 "export-pending", "journal.dirty", "exported", "msc.eject-request",
                 "msc.stream-closed", "msc.eject-complete-cb", "journal.clean", "returned", "downloading", "returned"]
     cursor = iter(names)

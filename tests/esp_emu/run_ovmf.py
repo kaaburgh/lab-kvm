@@ -68,7 +68,7 @@ def main():
     for name in ('ovmf_bootstrap.c', 'ovmf_first.py', 'usbredir_probe.py', 'verify_ovmf.py', 'verify_media.py'):
         shutil.copyfile(HERE / name, work / name)
     cmd = [sys.executable, work / 'ovmf_first.py', '--work', work, '--qemu', qemu,
-           '--ovmf-code', code, '--ovmf-vars', vars_, '--icount', 'shift=0,sleep=on']
+           '--ovmf-code', code, '--ovmf-vars', vars_, '--icount', 'shift=0,sleep=on', '--require-device-events']
     if a.efi_artifact:
         cmd += ['--efi-artifact', a.efi_artifact.resolve(strict=True)]
     if not a.single:

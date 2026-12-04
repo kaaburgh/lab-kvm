@@ -21,7 +21,7 @@ typedef struct {
     uint32_t generation,size,written;
     uint64_t write_us;
     uint8_t expected[32];
-    bool complete,failed,consumed;
+    bool complete,failed,consumed,write_logged;
 } media_stage;
 
 bool media_stage_paths(const char *dir,uint32_t generation,char input[LABKVM_STAGE_PATH_BYTES],
