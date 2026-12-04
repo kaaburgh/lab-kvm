@@ -99,9 +99,9 @@ static EFI_STATUS run_probe(EFI_HANDLE image)
     static const CHAR8 prefix[] = "LABKVM-PROBE/1\nnonce=";
     static const CHAR8 suffix[] = "\nstatus=ok\n";
     UINT8 report[sizeof(prefix)-1 + 32 + sizeof(suffix)-1];
-    CopyMem(report, prefix, sizeof(prefix)-1);
+    CopyMem(report, (VOID *)prefix, sizeof(prefix)-1);
     CopyMem(report + sizeof(prefix)-1, nonce, 32);
-    CopyMem(report + sizeof(prefix)-1 + 32, suffix, sizeof(suffix)-1);
+    CopyMem(report + sizeof(prefix)-1 + 32, (VOID *)suffix, sizeof(suffix)-1);
     n = sizeof(report);
     s = uefi_call_wrapper(output->Write, 3, output, &n, report);
     if (EFI_ERROR(s)) goto done;

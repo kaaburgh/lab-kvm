@@ -78,3 +78,107 @@ jobs:
           name: labkvm-esp32s3-managed-sd-UNFLASHED
           if-no-files-found: error
           path: managed-artifact/
+
+  esp-emu-session:
+    needs: esp32s3
+    runs-on: ubuntu-24.04
+    container: debian:13
+    timeout-minutes: 15
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates python3 python3-venv python3-cryptography openssl mtools dosfstools
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: labkvm-esp32s3-managed-sd-UNFLASHED
+          path: managed-artifact
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: python3 -m venv --system-site-packages /tmp/labkvm-venv
+      - run: |
+          /tmp/labkvm-venv/bin/python tests/esp_emu/prepare_ci.py --repo "$GITHUB_WORKSPACE" --artifact "$GITHUB_WORKSPACE/managed-artifact" --commit "$GITHUB_SHA" --work /tmp/labkvm-esp-emu-ci --workers 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: labkvm-esp-emu-session-logs
+          if-no-files-found: warn
+          path: |
+            /tmp/labkvm-esp-emu-ci/results/candidate/summary.json
+            /tmp/labkvm-esp-emu-ci/results/candidate/i*/metrics.json
+            /tmp/labkvm-esp-emu-ci/results/candidate/i*/emu.log
+            /tmp/labkvm-esp-emu-ci/results/candidate/i*/host.log
+
+  uefi-release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gnu-efi mtools qemu-system-x86 ovmf clang lld
+      - run: dpkg-query -W gnu-efi mtools qemu-system-x86 ovmf
+      - run: make -C uefi
+      - run: make -C uefi eject test-eject eject-sim session-sim runner runner-sim test-native-payload
+      - run: file uefi/build/eject.efi
+      - run: python uefi/build_native.py --source uefi/probe_native.c --output uefi/build/probe-native.efi
+      - run: file uefi/build/probe-native.efi
+      - run: PYTHONPATH=host LABKVM_TEST_FAT=1 python -m unittest discover -s tests -v
+      - run: PYTHONPATH=host python tests/uefi_sim.py
+      - run: PYTHONPATH=host python tests/uefi_eject_sim.py
+      - run: PYTHONPATH=host python tests/uefi_session_sim.py
+      - run: PYTHONPATH=host python tests/uefi_runner_sim.py
+      - run: PYTHONPATH=host python tests/host_ovmf_sim.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: labkvm-uefi-probe
+          if-no-files-found: error
+          path: |
+            uefi/build/probe.efi
+            uefi/build/eject.efi
+            uefi/build/session.efi
+            uefi/build/probe-native.efi
+
+  esp-emu-ovmf:
+    needs: [esp32s3, uefi-release]
+    runs-on: ubuntu-24.04
+    container: debian:13
+    timeout-minutes: 18
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates python3 python3-venv python3-cryptography openssl mtools dosfstools gcc libc6-dev make binutils gnu-efi clang lld qemu-system-x86 qemu-system-modules-spice ovmf
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: labkvm-esp32s3-managed-sd-UNFLASHED
+          path: managed-artifact
+      - uses: actions/download-artifact@v4
+        with:
+          name: labkvm-uefi-probe
+          path: uefi-artifact
+      - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          dpkg-query -W qemu-system-x86 qemu-system-modules-spice ovmf gnu-efi clang lld
+          python3 -m venv --system-site-packages /tmp/labkvm-venv
+      - run: |
+          /tmp/labkvm-venv/bin/python tests/esp_emu/run_ovmf.py --repo "$GITHUB_WORKSPACE" --artifact "$GITHUB_WORKSPACE/managed-artifact" --commit "$GITHUB_SHA" --work /tmp/labkvm-ovmf-ci --efi-artifact "$GITHUB_WORKSPACE/uefi-artifact"
+      - run: PYTHONPATH=/tmp/labkvm-ovmf-ci/upstream/tools /tmp/labkvm-venv/bin/python tests/esp_emu/bridge_worker_test.py
+      - run: /tmp/labkvm-venv/bin/python tests/esp_emu/bridge_boundary.py --work /tmp/labkvm-ovmf-ci
+      - run: /tmp/labkvm-venv/bin/python tests/esp_emu/ovmf_hid_test.py --work /tmp/labkvm-ovmf-ci --qemu qemu-system-x86_64 --ovmf-code /usr/share/OVMF/OVMF_CODE_4M.fd --ovmf-vars /usr/share/OVMF/OVMF_VARS_4M.fd
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: labkvm-esp-emu-ovmf-evidence
+          if-no-files-found: warn
+          path: |
+            /tmp/labkvm-ovmf-ci/results/ovmf-two/verified.json
+            /tmp/labkvm-ovmf-ci/results/ovmf-two/serial.log
+            /tmp/labkvm-ovmf-ci/results/ovmf-two/emu.log
+            /tmp/labkvm-ovmf-ci/results/ovmf-two/bridge.log
+            /tmp/labkvm-ovmf-ci/results/ovmf-two/qemu.log
+            /tmp/labkvm-ovmf-ci/results/ovmf-two/session/artifacts-*/RESULT.TXT
+            /tmp/labkvm-ovmf-ci/results/boundary-*/verified.json
+            /tmp/labkvm-ovmf-ci/results/boundary-*/bridge.log
+            /tmp/labkvm-ovmf-ci/results/boundary-*/emu.log
+            /tmp/labkvm-ovmf-ci/results/ovmf-hid/verified.json
+            /tmp/labkvm-ovmf-ci/results/ovmf-hid/serial.log
+            /tmp/labkvm-ovmf-ci/results/ovmf-hid/bridge.log
+            /tmp/labkvm-ovmf-ci/results/ovmf-hid/emu.log
+            /tmp/labkvm-ovmf-ci/results/ovmf-hid/qemu.log

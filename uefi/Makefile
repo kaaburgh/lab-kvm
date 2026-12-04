@@ -4,19 +4,29 @@ LD := ld
 OBJCOPY := objcopy
 EFI_INC ?= /usr/include/efi
 EFI_LIB ?= /usr/lib
-CFLAGS := -I$(EFI_INC) -I$(EFI_INC)/x86_64 -I$(EFI_INC)/protocol -fpic -ffreestanding -fshort-wchar -mno-red-zone -fno-stack-protector -fno-strict-aliasing -DEFI_FUNCTION_WRAPPER -Wall -Wextra -Werror
+# Match the installed libefi ABI. Debian 13 GNU-EFI 3.0.18 uses
+# EFI_ABI_FLAGS=-DGNU_EFI_USE_MS_ABI; the flags stamp tracks rebuilds.
+EFI_ABI_FLAGS ?= -DEFI_FUNCTION_WRAPPER
+CFLAGS := -I$(EFI_INC) -I$(EFI_INC)/x86_64 -I$(EFI_INC)/protocol -fpic -ffreestanding -fshort-wchar -mno-red-zone -fno-stack-protector -fno-strict-aliasing $(EFI_ABI_FLAGS) -Wall -Wextra -Werror
 LDFLAGS := -nostdlib -znocombreloc -T $(EFI_LIB)/elf_x86_64_efi.lds -shared -Bsymbolic -L$(EFI_LIB)
-SECTIONS := -j .text -j .sdata -j .data -j .dynamic -j .dynsym -j .rel -j .rela -j .reloc
+SECTIONS := -j .text -j .sdata -j .data -j .rodata -j .dynamic -j .dynsym -j .rel -j .rela -j .reloc
 
 .PHONY: all clean
 all: build/probe.efi build/probe-sim.efi
 build:
 	mkdir -p $@
-build/probe.o: probe.c | build
+# Track GNU-EFI compile/link/objcopy settings without rebuilding unchanged
+# objects. FORCE runs the comparison; only changed content updates mtime.
+.PHONY: FORCE
+FORCE:
+build/.gnu-efi-flags: FORCE | build
+	@printf '%s\n' '$(CC)' '$(LD)' '$(OBJCOPY)' '$(CFLAGS)' '$(LDFLAGS)' '$(SECTIONS)' > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/probe.o: probe.c build/.gnu-efi-flags | build
 	$(CC) $(CFLAGS) -c $< -o $@
-build/probe-sim.o: probe.c | build
+build/probe-sim.o: probe.c build/.gnu-efi-flags | build
 	$(CC) $(CFLAGS) -DLABKVM_SIM_SHUTDOWN -c $< -o $@
-build/%.so: build/%.o
+build/%.so: build/%.o build/.gnu-efi-flags
 	$(LD) $(LDFLAGS) $(EFI_LIB)/crt0-efi-x86_64.o $< -lefi -lgnuefi -o $@
 build/%.efi: build/%.so
 	$(OBJCOPY) $(SECTIONS) --target=efi-app-x86_64 $< $@
@@ -39,7 +49,7 @@ test-eject: | build
 # QEMU-only variants, deliberately excluded from release/artifact paths.
 .PHONY: eject-sim
 eject-sim: build/probe-eject-sim.efi build/eject-sim.efi
-build/probe-eject-sim.o: probe.c | build
+build/probe-eject-sim.o: probe.c build/.gnu-efi-flags | build
 	$(CC) $(CFLAGS) -DLABKVM_SIM_EJECT -c $< -o $@
 build/eject-sim.obj: eject.c efi_abi.h target_identity.h | build
 	$(CLANG) --target=x86_64-pc-windows-msvc -std=c11 -Os -ffreestanding -fno-builtin -fno-stack-protector -fshort-wchar -mno-red-zone -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -DLABKVM_QEMU_EJECT_TEST -c $< -o $@
@@ -48,7 +58,7 @@ build/eject-sim.efi: build/eject-sim.obj
 
 .PHONY: session-sim
 session-sim: build/session_sim.efi build/eject-return-sim.efi
-build/session_sim.o: session_sim.c | build
+build/session_sim.o: session_sim.c build/.gnu-efi-flags | build
 	$(CC) $(CFLAGS) -c $< -o $@
 build/eject-return-sim.obj: eject.c efi_abi.h target_identity.h | build
 	$(CLANG) --target=x86_64-pc-windows-msvc -std=c11 -Os -ffreestanding -fno-builtin -fno-stack-protector -fshort-wchar -mno-red-zone -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -DLABKVM_QEMU_EJECT_TEST -DLABKVM_QEMU_EJECT_RETURN -c $< -o $@
@@ -57,14 +67,14 @@ build/eject-return-sim.efi: build/eject-return-sim.obj
 
 .PHONY: runner runner-sim
 runner: build/session.efi
-build/session.o: session.c efi_abi.h target_identity.h | build
+build/session.o: session.c efi_abi.h target_identity.h build/.gnu-efi-flags | build
 	$(CC) $(CFLAGS) -c $< -o $@
 runner-sim: build/session-runner-sim.efi
-build/session-runner-sim.o: session.c efi_abi.h target_identity.h | build
+build/session-runner-sim.o: session.c efi_abi.h target_identity.h build/.gnu-efi-flags | build
 	$(CC) $(CFLAGS) -DLABKVM_QEMU_EJECT_TEST -DLABKVM_SESSION_SIM -c $< -o $@
 
 # Only built by the feedback simulation, after reading the first result.
-build/probe-feedback.o: probe.c | build
+build/probe-feedback.o: probe.c build/.gnu-efi-flags | build
 	$(CC) $(CFLAGS) -DLABKVM_PROBE_FEEDBACK -c $< -o $@
 
 NATIVE_FLAGS := --target=x86_64-pc-windows-msvc -std=c11 -Os -ffreestanding -fno-builtin -fno-stack-protector -fshort-wchar -mno-red-zone -fno-asynchronous-unwind-tables -Wall -Wextra -Werror
