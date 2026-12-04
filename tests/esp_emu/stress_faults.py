@@ -56,6 +56,8 @@ class UsbPeer:
         self.c.ctrl(0x21, 0x0a, index=0)
         self.stop = threading.Event()
         self.neutral_violation = None
+        self.poll_error = None
+        self.poll_completions = 0
         self.poller = threading.Thread(target=self.poll, daemon=True)
         self.poller.start()
         log('USB configured', d.hex())
@@ -65,15 +67,18 @@ class UsbPeer:
             while not self.stop.is_set():
                 st, b, _ = self.c.xfer(0x81, length=8, timeout_us=500000)
                 if st not in (0, 5):
+                    self.poll_error = f'USB interrupt status {st}'
+                    log('HID polling error', self.poll_error)
                     break
+                self.poll_completions += 1
                 if st == 0:
                     if b != bytes(8):
                         self.neutral_violation = b.hex()
                         log('non-neutral HID violation', self.neutral_violation)
                         break
         except Exception as e:
-            if not self.stop.is_set():
-                log('HID polling stopped', repr(e))
+            self.poll_error = repr(e)
+            log('HID polling error', self.poll_error)
 
     def send_cbw(self, cdb, length=0, write=b''):
         self.tag += 1
@@ -123,12 +128,22 @@ class UsbPeer:
         sense = self.scsi(bytes([3, 0, 0, 0, 18, 0]), 18)[1]
         assert sense[2] & 15 == 2 and sense[12] == 0x3a, sense.hex()
 
-    def close(self):
+    def stop_polling(self):
+        # Drain and check the last report while the USB claim is still alive.
+        # Deliberate resets must call this BEFORE disconnecting the device.
         self.stop.set()
-        self.c.close()
-        self.poller.join(timeout=2)
-        assert not self.poller.is_alive(), 'HID worker not joined'
+        self.poller.join(timeout=15)
+        assert not self.poller.is_alive(), 'HID worker did not drain'
         assert self.neutral_violation is None, self.neutral_violation
+        assert self.poll_error is None, self.poll_error
+        assert self.poll_completions > 0, 'no successful HID poll'
+
+    def close(self):
+        try:
+            self.stop_polling()
+        finally:
+            self.c.close()
+            self.poller.join(timeout=2)
 
 
 def peer(r, case, hp, up, cp, reset_mode):
@@ -152,6 +167,8 @@ def peer(r, case, hp, up, cp, reset_mode):
             time.sleep(.25)
         raise TimeoutError(label)
     def ctl(cmd):
+        if cmd in ('reset', 'en low') and usb is not None:
+            usb.stop_polling()  # intentional fault; no HID transfer in flight
         with socket.create_connection(('127.0.0.1', cp), timeout=10) as c:
             c.sendall((cmd+'\n').encode()); c.shutdown(socket.SHUT_WR)
             answer = c.makefile('rb').readline().decode().strip()
@@ -274,10 +291,12 @@ def peer(r, case, hp, up, cp, reset_mode):
             if case in USB_FAULTS:
                 if case.startswith('eject-'):
                     tag=usb.send_cbw(bytes([0x1b,0,0,0,2,0]))
-                    # Control transfer barrier, deliberately no bulk IN for CSW.
+                    # Later SETUP is a control barrier, not direct proof that
+                    # start_stop_cb has run. No bulk IN for CSW before fault.
                     assert usb.c.ctrl(0x80,8,n=1)[1]==b'\x01'
                     before=current();assert before['boot_id']==boot and before['storage']=='exported',before
-                    observations['eject_cbw']=tag;observations['eject_csw_read']=False
+                    observations['eject_cbw']=tag;observations['eject_csw_read_before_fault']=False
+                    observations['eject_callback_precondition']='inferred-from-ordering'
                     log('eject CBW acknowledged; no CSW read',tag,before)
                 if case=='eject-chip-reset':
                     ctl('reset');usb.close();usb=None
@@ -291,7 +310,17 @@ def peer(r, case, hp, up, cp, reset_mode):
                     for ep in (0x03,0x83):assert usb.c.ctrl(2,1,0,ep)[0]==0
                     # TUR must not expose the medium. A subsequent completion
                     # is also the firmware abort_eject sequencing boundary.
-                    st,raw,_=usb.c.xfer(0x83,length=13,timeout_us=500000); log('read pending CSW after class reset',st,raw.hex(),current()); time.sleep(1); log('status after old CSW',current()); assert current()['storage']!='returned','BOT reset led to returned after stale CSW'
+                    st,raw,_=usb.c.xfer(0x83,length=13,timeout_us=500000)
+                    log('read pending CSW after class reset',st,raw.hex(),current())
+                    # The pinned stack exposes this completed eject CSW. Require
+                    # its actual tag and success, not merely a nonempty packet.
+                    assert st==0 and len(raw)==13, (st,raw.hex())
+                    assert struct.unpack('<IIIB',raw)==(0x53425355,tag,0,0),raw.hex()
+                    observations['post_reset_eject_csw']=raw.hex()
+                    observations['eject_callback_precondition']='confirmed-by-matching-success-csw-after-bot-reset'
+                    time.sleep(1)
+                    after_csw=current();log('status after old CSW',after_csw)
+                    assert after_csw['storage']!='returned','BOT reset led to returned after stale CSW'
                     usb.no_medium()
                 else:
                     usb.close();usb=None;usb=UsbPeer(up)
