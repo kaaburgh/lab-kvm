@@ -242,6 +242,16 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Evidence (2026-12-02, remote BUILD/FAT):** [CI 46852669839](https://github.com/kaaburgh/lab-kvm/actions/runs/46852669839), native-macos job 143361122209, exact merge SHA `daa24458e54a60d9aff2f80cbf0377abd5084c32`, macOS 15.8.2 ARM64, Python 3.13.17, Homebrew LLVM/LLD 23.1.6 and mtools 4.0.50. Actual x64 native probe/eject build, PE checks, refusal to overwrite, paths with spaces and 4 MiB FAT roundtrip PASS. No GNU-EFI or Linux VM needed for native payload build; GNU-EFI remains for production resident RUN.EFI build in Linux CI. Actual EFI execution and feedback on Linux OVMF independently verified in LK-EMU4; physical and intended Mac preflight remain separate.
 - **Acceptance:** x64 EFI native build with no imports and relocation, real OVMF result and correct handoff, bounded result files; macOS build and actual hardware separate.
 
+### LK-M4G — Same-toolchain native EFI reproducibility
+- **Status:** Implemented, validation incomplete
+- **Priority:** High
+- **Execution:** CLOUD
+- **Depends on:** LK-M4F
+- **Problem / question:** [#41](https://github.com/kaaburgh/lab-kvm/issues/41): reviewer observed native PE timestamp drift between release and historical Mac-preflight builds. Preserve the historical gated candidate.
+- **Evidence:** SOURCE: /Brepro in every native linker recipe in uefi/Makefile and uefi/build_native.py; native linker flag stamp and CI regression comparing five PE images from separate clean, time-separated builds. Actual build evidence pending.
+- **Acceptance:** identical complete bytes and valid PE images with the same recorded toolchain and inputs; Linux/macOS regression and normal EFI/OVMF/FAT tests; newly identified release artifacts. Exact intended-Mac preflight is required before any new physical candidate is used. No cross-toolchain or physical claim.
+- **Estimated scope:** Small.
+
 ### LK-M4 — End-to-end UEFI orchestration
 - **Status:** Blocked (LK-M3C)
 - **Depends on:** LK-M3C, LK-M4A, LK-M4B, LK-M4C, LK-M4D, LK-M4E, LK-M4F
