@@ -43,7 +43,7 @@ def build(source,output,clang="clang",lld="lld-link"):
         for src,obj in ((SDK/"payload.c",d/"payload.obj"),(source,d/"user.obj")):
             subprocess.run([clang,*flags,"-c",str(src),"-o",str(obj)],check=True,timeout=60)
         binary=d/"payload.efi"
-        subprocess.run([lld,"/subsystem:efi_application","/entry:efi_main","/nodefaultlib","/machine:x64",
+        subprocess.run([lld,"/Brepro","/subsystem:efi_application","/entry:efi_main","/nodefaultlib","/machine:x64",
                         "/dynamicbase","/fixed:no",f"/out:{binary}",str(d/"payload.obj"),str(d/"user.obj")],
                        check=True,timeout=60)
         pe_check(binary)
