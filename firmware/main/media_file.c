@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#include "event_log.h"
 #include "media_file.h"
 #include <limits.h>
 #include <unistd.h>
@@ -99,8 +100,12 @@ bool media_file_prepare_detach_rw(media_file *f, uint64_t generation, media_barr
 {
     if (!f->stream || !f->journal_store || f->state.phase != MEDIA_RW ||
         f->state.in_flight || !media_begin_detach(&f->state, generation, barrier)) return false;
+    uint64_t start=event_log_now();
     bool synced = sync_stream(f->stream);
+    event_log_emit("msc.sync-us",generation,event_log_elapsed(start));
+    start=event_log_now();
     bool closed = fclose(f->stream) == 0;
+    event_log_emit("msc.close-us",generation,event_log_elapsed(start));
     f->stream = NULL;
     if (!synced || !closed) {
         media_fault(&f->state);

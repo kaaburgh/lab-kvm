@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#include "event_log.h"
 #include "media_stage.h"
 #include <fcntl.h>
 #include <unistd.h>
@@ -32,6 +33,7 @@ static FILE *new_file(const char *path)
 
 void media_stage_abort(media_stage *s)
 {
+    event_log_emit("stage.write-us",s->generation,s->write_us>INT32_MAX?INT32_MAX:(int32_t)s->write_us);
     if(s->input)fclose(s->input);
     if(s->output)fclose(s->output);
     s->input=s->output=NULL;s->failed=true;s->complete=false;
@@ -56,7 +58,10 @@ bool media_stage_append(media_stage *s,const void *bytes,uint32_t size)
 {
     if(!s->input||!s->output||s->failed||!bytes||!size||
        size>s->size-s->written)return false;
-    if(fwrite(bytes,1,size,s->input)!=size||fwrite(bytes,1,size,s->output)!=size){
+    uint64_t start=event_log_now();
+    bool ok=fwrite(bytes,1,size,s->input)==size&&fwrite(bytes,1,size,s->output)==size;
+    s->write_us+=event_log_now()-start;
+    if(!ok){
         media_stage_abort(s);return false;
     }
     s->written+=size;return true;
@@ -113,11 +118,17 @@ bool media_stage_finish(media_stage *s)
     if(!s->input||!s->output||s->failed||s->written!=s->size){
         media_stage_abort(s);return false;
     }
+    event_log_emit("stage.write-us",s->generation,s->write_us>INT32_MAX?INT32_MAX:(int32_t)s->write_us);
+    uint64_t start=event_log_now();
     bool a=sync_close(&s->input),b=sync_close(&s->output);
+    event_log_emit("stage.sync-close-us",s->generation,event_log_elapsed(start));
     uint8_t x[32],y[32];
-    if(!a||!b||!media_sha256_file(s->input_path,s->size,x)||
-       !media_sha256_file(s->output_path,s->size,y)||
-       memcmp(x,s->expected,32)||memcmp(y,s->expected,32)){
+    start=event_log_now();
+    bool ok=a&&b&&media_sha256_file(s->input_path,s->size,x)&&
+       media_sha256_file(s->output_path,s->size,y)&&
+       !memcmp(x,s->expected,32)&&!memcmp(y,s->expected,32);
+    event_log_emit("stage.verify-us",s->generation,event_log_elapsed(start));
+    if(!ok){
         media_stage_abort(s);return false;
     }
     s->complete=true;return true;

@@ -19,6 +19,7 @@ typedef struct {
     FILE *input,*output;
     char input_path[LABKVM_STAGE_PATH_BYTES],output_path[LABKVM_STAGE_PATH_BYTES];
     uint32_t generation,size,written;
+    uint64_t write_us;
     uint8_t expected[32];
     bool complete,failed,consumed;
 } media_stage;
