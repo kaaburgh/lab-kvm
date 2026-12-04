@@ -342,11 +342,11 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Estimated scope:** Large.
 
 ### LK-EMU6 — Diagnose and stabilize OVMF HID guest observation
-- **Status:** Implemented, validation incomplete
+- **Status:** Completed (contract scope)
 - **Priority:** High
 - **Execution:** CLOUD / SIM
 - **Depends on:** LK-EMU4, LK-EMU5
-- **Problem / question:** [#45](https://github.com/kaaburgh/lab-kvm/issues/45). Failed runs 47374343052 and 47382702772 show one actual key, subsequent neutral USB reports, no guest completion marker. The 30 s host wait conflates transport and a guest Stall-based observation window under QEMU icount. Root cause not yet proven.
-- **Evidence:** SOURCE: separate unchanged 30 s transport budget and bounded 120 s total host observation budget, guest progress every 50 completed 10 ms stalls, check key after the full 200 stalls, explicit guest errors, first-seen monotonic wall timings; independent same-candidate HID CI job. No retry of a key mutation, no production or physical change. SIM acceptance pending.
+- **Problem / question:** [#45](https://github.com/kaaburgh/lab-kvm/issues/45). Failed runs 47374343052 and 47382702772 show one actual key, subsequent neutral USB reports, no guest completion marker. The 30 s host wait conflates transport and a guest Stall-based observation window under QEMU icount. Controlled CPU contention reproduces this failure class; the exact historical failure causes remain unproven.
+- **Evidence:** SOURCE: separate unchanged 30 s transport budget and bounded 120 s total host observation budget, guest progress every 50 completed 10 ms stalls, check key after the full 200 stalls, explicit guest errors, first-seen monotonic wall timings; independent same-candidate HID CI job. No retry of a key mutation, no production or physical change. SIM: legacy failure reproduced; revised normal/one/two-competitor local runs PASS (25.31/48.36/73.67 s completion), corrected PR CI 47396010263 HID PASS (22.05 s), combined #43/#44/#46 CI 47396330892 HID PASS (32.47 s, above legacy deadline). Follow-up separates HID trace from interleaved stdout and rejects malformed records; parser MOCK tests and trace-specific runtime evidence tracked in PR #46. See `docs/esp-emu-validation.md` for exact artifacts and limits. 
 - **Acceptance:** actual fresh virtual boards with one real key, neutral after press, all 200 completed guest stalls and no duplicate key, same boot and disarmed/idle final status. Record wall time to each milestone and failures; distinguish transport failure from incomplete guest progress. Investigate whether a slow run completes after the former 30 s deadline rather than asserting a cause from matching symptoms alone. Preserve historical negative evidence and existing physical gates.
 - **Estimated scope:** Small.

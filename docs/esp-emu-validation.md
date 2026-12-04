@@ -111,4 +111,31 @@ old marker). The dedicated same-candidate HID CI job publishes
 `labkvm-esp-emu-hid-evidence` including `observation.json` even on failure;
 storage feedback evidence remains separate. These changes do not alter
 production firmware, HID lease, hold time, USB bridge, or physical gates.
-Root cause and runtime validation remain pending.
+Runtime evidence: legacy 30 s deadline failure reproduced on the same
+managed firmware artifact (integration 097c09cc, CI 47382702772) using QEMU
+10.0.13 pinned to one CPU with one competing process. The revised guest
+completed at 25.31 s normally, 48.36 s with one competitor, 73.67 s with two;
+one actual key and neutral release, same boot, idle/disarmed, no QMP.
+A timer-only OVMF control measured 23.70 s for 200 successful 10 ms stalls
+normally, 45.67/45.12 s for two QEMU instances sharing one CPU. Ten local
+MOCK observation-loop cases passed (including missing/late release, duplicate
+key/report, missing/incorrect milestones, missing completion and guest error).
+CI at corrected PR head 505f5fef: HID PASS, complete 22.05 s
+(run 47396010263, artifact 15873352160). Combined #43/#44/#46 commit
+f8ef7e41: HID PASS, complete 32.47 s (run 47396330892, artifact
+15875815746); the former deadline would fail this run. Historical failures
+lack guest milestone timestamps, so their precise causes remain unproven.
+Initial PR implementation had a Python syntax error, corrected in 505f5fef;
+that failed CI is not runtime evidence. Exact source was recovered by
+validation-only GitHub source archive 15871503704 (171 Git blob checks)
+because local GitHub DNS was unavailable. The two supplied offline bundles
+were checksum-verified; local runtime used the historical exact combined
+firmware with matching harness dependencies.
+
+The combined CI bridge stdout contained a neutral report concatenated with
+a request diagnostic. New follow-up writes the synthetic keyboard records
+to dedicated hid-reports.log; the parser preserves all reports and rejects
+malformed records rather than silently filtering them. CI publishes that
+file and runs parser tests. This is diagnostic instrumentation only;
+the production USB bridge and firmware are unchanged. Final trace-specific
+runtime evidence is tracked in PR #46.
