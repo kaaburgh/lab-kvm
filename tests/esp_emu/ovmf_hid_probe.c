@@ -20,10 +20,10 @@ lk_status LK_EFIAPI efi_main(lk_handle image, lk_system_table *st) {
     (void)image;
     text_in *in=(text_in *)st->console_in;
     sim_bs *bs=(sim_bs *)st->boot;
-    if(!in || !st->console_out) return LK_DEVICE_ERROR;
+    if(!in || !st->console_out || !bs) return LK_DEVICE_ERROR;
     st->console_out->OutputString(st->console_out,ready);
     unsigned after_first=0, received=0;
-    for(unsigned attempt=0;attempt<6200;attempt++) {
+    for(unsigned attempt=0;attempt<6201;attempt++) {
         input_key k={0};
         lk_status s=in->ReadKeyStroke(in,&k);
         if(s==LK_SUCCESS) {
@@ -33,12 +33,30 @@ lk_status LK_EFIAPI efi_main(lk_handle image, lk_system_table *st) {
             }
             st->console_out->OutputString(st->console_out,L"LabKVM HID received a\r\n");
             received=1;
-        } else if(s!=LK_NOT_READY) return s;
-        if(received && ++after_first==200) {
+        } else if(s!=LK_NOT_READY) {
+            st->console_out->OutputString(st->console_out,L"LabKVM HID read error\r\n");
+            return s;
+        }
+        /* Count completed stalls after the first key, not loop iterations.
+         * ReadKeyStroke above also checks the end of the last interval. */
+        if(received && after_first==200) {
             st->console_out->OutputString(st->console_out,L"LabKVM HID single key window complete\r\n");
             return LK_SUCCESS;
         }
-        if(bs->Stall(10000)!=LK_SUCCESS) return LK_DEVICE_ERROR;
+        if(bs->Stall(10000)!=LK_SUCCESS) {
+            st->console_out->OutputString(st->console_out,L"LabKVM HID stall error\r\n");
+            return LK_DEVICE_ERROR;
+        }
+        if(received) {
+            ++after_first;
+            const lk_char16 *progress=0;
+            if(after_first==50) progress=L"LabKVM HID observed 500 ms\r\n";
+            if(after_first==100) progress=L"LabKVM HID observed 1000 ms\r\n";
+            if(after_first==150) progress=L"LabKVM HID observed 1500 ms\r\n";
+            if(after_first==200) progress=L"LabKVM HID observed 2000 ms\r\n";
+            if(progress) st->console_out->OutputString(st->console_out,progress);
+        }
     }
+    st->console_out->OutputString(st->console_out,L"LabKVM HID guest loop exhausted\r\n");
     return LK_TIMEOUT;
 }
