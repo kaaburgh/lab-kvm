@@ -22,3 +22,32 @@ Use `--result-file RESULT.TXT` (repeat for additional explicitly named files) to
 For an agent that cannot keep a CLI invocation open during the initial operator launch, use `session submit` with the same arguments as step (except return timeout), then `session collect --dir ... --url ... --ca ... --token-file ... --wait 60`. A submitted/export-pending or submitted/exported response is not a report and does not advance the step. Only a verified returned report advances it. The original blocking step remains available as a convenience; a timeout returns submitted instead of resending anything. The initial approval requires exact serial and boot ID from status. URL and CA file SHA-256 are pinned; changing either fails closed. Optional --first-generation lets the operator skip numbers consumed by incomplete previous-boot SD files. The first actual eject helper digest is pinned across steps. This is local schema v3; no migration of v1 states. Keep private state outside Git. Only one authorized API consumer may use the controller; local locking is not a distributed lease.
 
 Review #37: recovery from a collecting-phase failure remains intentionally manual and deferred until physical evidence. Do not resume uncertain upload/export, re-run payload, overwrite output, clear the journal or auto-advance. The first test uses physical keyboard to launch RUN.EFI: remote HID is unavailable during writable export.
+
+## Device and host diagnostic evidence
+
+Firmware advertising `event_log_version: 1` in status exposes authenticated
+read-only `GET /v1/logs?after=0`. The 1024-record RAM ring overwrites the
+oldest records; sequence, monotonic microseconds, generation, static event name,
+and integer detail are included. Boot ID identifies the entire snapshot.
+Zero generation denotes a device-wide event. The response includes uptime,
+current/minimum free heap and overwritten count; cursor pages are bounded at
+64 events. No UART, flash, SD journal change, credentials or payload logging.
+
+Sessions save private `device-events.jsonl` snapshots after init, submit and
+collect (including failed operations), not during transfer or status polling.
+Snapshots may overlap; deduplicate by boot ID and sequence. A reset loses
+uncollected events. `host-events.jsonl` records operation outcomes, allowlisted
+receipt fields, wall time and elapsed milliseconds, including diagnostic
+collection failures. Diagnostics are best effort and do not authorize any
+mutation or advance the session. USB reset/unplug notification may coalesce;
+completion callback records execution, not independent proof of CSW receipt.
+Stage write time sums fwrite calls; fsync-us sums actual fsync calls only,
+sync-close includes fflush/fsync/close, verification includes file reread and SHA-256. These are elapsed times, not
+raw SD latency. On failure before init or after reset, inspect status then
+explicitly select the current boot:
+
+```sh
+lab-kvm control --url https://BOARD --ca CA.pem --token-file TOKEN logs --boot-id BOOT_ID
+```
+
+Keep these logs outside Git. Existing physical gates are unchanged.

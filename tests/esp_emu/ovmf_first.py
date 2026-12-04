@@ -17,6 +17,7 @@ def main():
     p.add_argument('--ovmf-vars',type=Path,default=Path('/usr/share/OVMF/OVMF_VARS_4M.fd'))
     p.add_argument('--qemu',default='qemu-system-x86_64')
     p.add_argument('--two',action='store_true')
+    p.add_argument('--require-device-events',action='store_true',help='require current-candidate event evidence; historical exact artifacts may lack the API')
     p.add_argument('--efi-artifact',type=Path,help='published UEFI artifact directory; otherwise explicit source rebuild')
     p.add_argument('--icount',help='optional QEMU virtual clock configuration')
     p.add_argument('--count',type=int,choices=range(1,21),help='fixed 4 MiB endurance count')
@@ -102,6 +103,11 @@ def main():
         else:raise TimeoutError('real QEMU/OVMF USB enumeration did not reach ready state')
         assert s['serial']=='240ac4000001',s
         print('OVMF USB ready',s,flush=True)
+        have_device_events=s.get('event_log_version')==1
+        if a.require_device_events:
+            assert have_device_events, 'candidate missing device event API'
+        if have_device_events:
+            from lab_kvm import diagnostics
         args=(f'https://127.0.0.1:{hp}',r/'synthetic/device.pem',r/'synthetic/token.txt')
         state=r/'session';session.initialize(state,*args,s['serial'],count,timeout=30,approved=True,boot_id=s['boot_id'])
         previous=None;last=None;nonces=set()
@@ -127,6 +133,7 @@ def main():
             sub=session.submit(state,*args,probe,r/'eject.efi',r/'session.efi' if g==1 else None,size_mib=size_mib,timeout=30,artifact_names=['RESULT.TXT'])
             print('submitted',g,sub,flush=True);assert sub['operator_start_required']==(g==1)
             receipt=session.collect(state,*args,timeout=30,wait=240 if size_mib==8 else 180)
+            if have_device_events:diagnostics.verify_generation(state,g)
             print('receipt',g,receipt,flush=True)
             assert receipt['phase']==('complete' if g==count else 'ready') and receipt['generation']==g and receipt['nonce'] not in nonces
             nonces.add(receipt['nonce'])

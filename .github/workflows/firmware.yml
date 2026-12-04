@@ -10,25 +10,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
+          cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/main/event_log.c tests/test_event_log.c -pthread -o /tmp/labkvm-event-log-test
+          /tmp/labkvm-event-log-test
           cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/main/usb_descriptor.c tests/test_usb_descriptor.c -o /tmp/labkvm-descriptor-test
           /tmp/labkvm-descriptor-test
           cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/main/media_state.c tests/test_media_state.c -o /tmp/labkvm-media-test
           /tmp/labkvm-media-test
-          cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/main/media_state.c firmware/main/media_file.c tests/test_media_file.c -o /tmp/labkvm-file-test
+          cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/main/media_state.c firmware/main/media_file.c tests/test_media_file.c firmware/main/event_log.c -pthread -o /tmp/labkvm-file-test
           /tmp/labkvm-file-test
-          cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/main/media_state.c firmware/main/media_file.c tests/test_media_rw.c -o /tmp/labkvm-rw-test
+          cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/main/media_state.c firmware/main/media_file.c tests/test_media_rw.c firmware/main/event_log.c -pthread -o /tmp/labkvm-rw-test
           /tmp/labkvm-rw-test
-          cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Ifirmware/main firmware/main/media_journal.c tests/test_media_journal.c -o /tmp/labkvm-journal-test
+          cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Ifirmware/main firmware/main/media_journal.c tests/test_media_journal.c firmware/main/event_log.c -pthread -o /tmp/labkvm-journal-test
           /tmp/labkvm-journal-test
-          cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/main/media_stage.c tests/test_media_stage.c -lcrypto -o /tmp/labkvm-stage-test
+          cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/main/media_stage.c tests/test_media_stage.c -lcrypto firmware/main/event_log.c -pthread -o /tmp/labkvm-stage-test
           /tmp/labkvm-stage-test
-          cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Ifirmware/main firmware/main/media_state.c firmware/main/media_file.c firmware/main/media_journal.c firmware/main/media_stage.c firmware/main/msc_empty.c firmware/main/storage_service.c tests/test_storage_service.c -lcrypto -pthread -o /tmp/labkvm-service-test
+          cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Ifirmware/main firmware/main/media_state.c firmware/main/media_file.c firmware/main/media_journal.c firmware/main/media_stage.c firmware/main/msc_empty.c firmware/main/storage_service.c tests/test_storage_service.c -lcrypto -pthread firmware/main/event_log.c -pthread -o /tmp/labkvm-service-test
           /tmp/labkvm-service-test
           /tmp/labkvm-service-test dirty-boot
           /tmp/labkvm-service-test commit-failure
-          cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Ifirmware/main firmware/main/media_state.c firmware/main/media_file.c firmware/main/msc_empty.c tests/test_msc_media.c -o /tmp/labkvm-msc-test
+          cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Ifirmware/main firmware/main/media_state.c firmware/main/media_file.c firmware/main/msc_empty.c tests/test_msc_media.c firmware/main/event_log.c -pthread -o /tmp/labkvm-msc-test
           /tmp/labkvm-msc-test
-          cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Ifirmware/main firmware/main/media_state.c firmware/main/media_file.c firmware/main/msc_empty.c tests/test_msc_rw.c -o /tmp/labkvm-msc-rw-test
+          cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Ifirmware/main firmware/main/media_state.c firmware/main/media_file.c firmware/main/msc_empty.c tests/test_msc_rw.c firmware/main/event_log.c -pthread -o /tmp/labkvm-msc-rw-test
           /tmp/labkvm-msc-rw-test
           cc -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/main/key_engine.c tests/test_key_engine.c -o /tmp/labkvm-key-test
           /tmp/labkvm-key-test
@@ -105,6 +107,7 @@ jobs:
             /tmp/labkvm-esp-emu-ci/results/candidate/i*/metrics.json
             /tmp/labkvm-esp-emu-ci/results/candidate/i*/emu.log
             /tmp/labkvm-esp-emu-ci/results/candidate/i*/host.log
+            /tmp/labkvm-esp-emu-ci/results/candidate/i*/session/*-events.jsonl
 
   uefi-release:
     runs-on: ubuntu-24.04
@@ -174,6 +177,7 @@ jobs:
             /tmp/labkvm-ovmf-ci/results/ovmf-two/bridge.log
             /tmp/labkvm-ovmf-ci/results/ovmf-two/qemu.log
             /tmp/labkvm-ovmf-ci/results/ovmf-two/session/artifacts-*/RESULT.TXT
+            /tmp/labkvm-ovmf-ci/results/ovmf-two/session/*-events.jsonl
             /tmp/labkvm-ovmf-ci/results/boundary-*/verified.json
             /tmp/labkvm-ovmf-ci/results/boundary-*/bridge.log
             /tmp/labkvm-ovmf-ci/results/boundary-*/emu.log
