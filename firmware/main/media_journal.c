@@ -1,4 +1,5 @@
 #include "media_journal.h"
+#include "diag.h"
 #include "nvs_flash.h"
 
 #define PART "media_nvs"
@@ -39,11 +40,13 @@ bool media_journal_store(void *ctx,uint64_t generation,bool dirty)
        nvs_commit(j->handle)!=ESP_OK){
         // Commit outcome may be ambiguous. No further use in this boot.
         j->healthy=false;
+        diag_emit(DIAG_JOURNAL_ERROR,generation,dirty);
         return false;
     }
     j->generation=generation;
     j->dirty=dirty;
     j->active_dirty=dirty;
+    diag_emit(dirty?DIAG_JOURNAL_DIRTY:DIAG_JOURNAL_CLEAN,generation,0);
     return true;
 }
 

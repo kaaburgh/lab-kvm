@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import ssl
 from urllib.parse import urlsplit
+from .trace import operation
 
 
 class ControlError(RuntimeError):
@@ -30,6 +31,7 @@ def connection(url: str, ca: Path, token_file: Path, timeout: float, max_timeout
     return con, token
 
 
+@operation("control")
 def request(url: str, ca: Path, token_file: Path, path: str,
             body: dict | None = None, timeout: float = 5) -> dict:
     if path not in ("/v1/status", "/v1/arm", "/v1/key", "/v1/disarm", "/v1/storage/export"):

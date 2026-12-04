@@ -37,6 +37,10 @@ def main():
     sys.path.insert(0,str(work/'src/host'))
     from lab_kvm import control,session
     subprocess.run([sys.executable,work/'setup.py',r],env=env,check=True)
+    diag_required=os.environ.get('LABKVM_REQUIRE_DIAGNOSTICS')=='1'
+    if diag_required:
+        import check_diagnostics as diag
+        os.environ['LABKVM_TRACE_FILE']=str(r/'host-trace.jsonl')
     uefi=work/'src/uefi'
     if a.efi_artifact:
         for name,dest in [('probe-native.efi','probe-real.efi'),('eject.efi','eject.efi'),('session.efi','session.efi')]:
@@ -103,6 +107,9 @@ def main():
         assert s['serial']=='240ac4000001',s
         print('OVMF USB ready',s,flush=True)
         args=(f'https://127.0.0.1:{hp}',r/'synthetic/device.pem',r/'synthetic/token.txt')
+        if diag_required:
+            meta,events=diag.capture(args,r,'device-initial',s['boot_id'])
+            diag.ordered(events,['boot','journal.open','storage.idle'])
         state=r/'session';session.initialize(state,*args,s['serial'],count,timeout=30,approved=True,boot_id=s['boot_id'])
         previous=None;last=None;nonces=set()
         for g in range(1,count+1):
@@ -136,8 +143,12 @@ def main():
             if previous is not None:assert 'previous_sha256='+previous+'\n' in data and 'step='+str(g)+'\n' in data,data
             previous=hashlib.sha256(data.encode('ascii')).hexdigest()
             alive();now=status();assert now['boot_id']==s['boot_id'] and not now['armed'] and now['storage']=='returned'
+            if diag_required:
+                meta,events=diag.capture(args,r,f'device-gen-{g:02d}',s['boot_id'])
+                diag.nominal(events,g,size_mib<<20)
             print('GENERATION PASS',g,round(time.monotonic()-t,3),'elapsed',round(time.monotonic()-started,3),previous,flush=True)
             with (r/'progress.jsonl').open('a') as f:f.write(json.dumps({'generation':g,'seconds':round(time.monotonic()-t,3),'elapsed':round(time.monotonic()-started,3),'result_sha256':previous,'boot_id':now['boot_id']})+'\n')
+        if diag_required:diag.trace_check(r)
         (r/'pass').touch()
     finally:
         # A QMP screen capture is diagnostic only; no QMP media operations.

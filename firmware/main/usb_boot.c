@@ -1,5 +1,6 @@
 /* M2A slice 1: enumerate a boot keyboard; never emit nonzero key input. */
 #include "usb_boot.h"
+#include "diag.h"
 #include "usb_descriptor.h"
 #include "key_engine.h"
 #include "control.h"
@@ -173,13 +174,15 @@ void tud_event_hook_cb(uint8_t rhport,uint32_t eventid,bool in_isr)
     }
 }
 
-void tud_mount_cb(void) { atomic_store(&protocol_changed, true); }
-void tud_umount_cb(void) { atomic_store(&protocol_changed, true); msc_media_disconnect(); }
+void tud_mount_cb(void) { atomic_store(&protocol_changed, true); diag_emit(DIAG_USB_MOUNT,0,0); }
+void tud_umount_cb(void) { atomic_store(&protocol_changed, true); msc_media_disconnect(); diag_emit(DIAG_USB_UMOUNT,0,0); }
 void tud_suspend_cb(bool remote_wakeup_en)
 {
     (void)remote_wakeup_en;
     atomic_store(&protocol_changed, true);
+    diag_emit(DIAG_USB_SUSPEND,0,0);
 }
+void tud_resume_cb(void) { diag_emit(DIAG_USB_RESUME,0,0); }
 
 void labkvm_usb_boot_poll(void)
 {
@@ -202,6 +205,9 @@ void labkvm_usb_boot_poll(void)
     int64_t now = esp_timer_get_time();
     bool ready = connected && tud_hid_n_ready(0);
     key_tick(&engine, (uint64_t)(now / 1000), connected, ready, emit_report, NULL);
+    static uint32_t previous=UINT32_MAX;
+    uint32_t packed=(uint32_t)engine.phase|((uint32_t)engine.result<<8)|((uint32_t)engine.armed<<16)|((uint32_t)engine.connected<<17);
+    if(packed!=previous){diag_emit(DIAG_HID_STATE,0,packed);previous=packed;}
     // Idle reports are neutral only. Never autonomously repeat a pressed key.
     if (!connected || engine.phase != KEY_IDLE || !tud_hid_n_ready(0)) goto done;
     uint8_t idle = atomic_load(&idle_rate);

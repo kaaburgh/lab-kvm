@@ -7,6 +7,10 @@ assert size_mib in (4,8,16,32,64)
 sectors=size_mib*2048
 r=Path(sys.argv[1]).resolve(); base=r/'synthetic'; args=(f'https://127.0.0.1:{sys.argv[2]}',base/'device.pem',base/'token.txt'); negative=sys.argv[4]=='negative'; count=1 if sys.argv[4]=='single' else 2; t=time.monotonic()
 def log(*v): print(round(time.monotonic()-t,3),*v,flush=True)
+diag_required=os.environ.get('LABKVM_REQUIRE_DIAGNOSTICS')=='1'
+if diag_required:
+ import check_diagnostics as diag
+ os.environ['LABKVM_TRACE_FILE']=str(r/'host-trace.jsonl')
 if os.environ.get('LABKVM_PROFILE')=='1':
  # Observe the existing TLS client's timing; do not modify bytes, headers,
  # credentials, response or production timeouts. No device-facing extra request.
@@ -120,6 +124,9 @@ for attempt in range(20):
  except control.ControlError:time.sleep(1)
 else:raise RuntimeError('no status')
 boot=status['boot_id']
+if diag_required:
+ meta,events=diag.capture(args,r,'device-initial',boot)
+ diag.ordered(events,['boot','journal.open','storage.idle'])
 # A missing medium is normal, not fatal.
 code,_=scsi(bytes(6),allow_failure=True);assert code==1
 sense=scsi(bytes([3,0,0,0,18,0]),18)[1];log('initial no-medium sense',sense.hex());assert sense[2]&15==2 and sense[12]==0x3a
@@ -206,4 +213,12 @@ for gen in range(1,2 if negative else count+1):
  code,_=scsi(bytes(6),allow_failure=True);assert code==1;sense=scsi(bytes([3,0,0,0,18,0]),18)[1];assert sense[12]==0x3a
  log('generation verified',gen)
 assert all(b==bytes(8) for b in reports),reports
-log('final state',session.show(state));log('PASS', 'negative' if negative else 'positive');(r/'pass').touch()
+log('final state',session.show(state))
+if diag_required:
+ meta,events=diag.capture(args,r,'device-final',boot)
+ for gen in range(1,2 if negative else count+1):diag.nominal(events,gen,size_mib<<20)
+ diag.negative_reads(args)
+ ends=diag.trace_check(r)
+ assert any(e['operation']=='upload' and e['outcome']=='ok' for e in ends)
+ assert any(e['operation']=='download' and e['outcome']=='ok' for e in ends)
+log('PASS', 'negative' if negative else 'positive');(r/'pass').touch()

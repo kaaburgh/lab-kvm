@@ -1,6 +1,7 @@
 /* Removable file-backed LUN. Owner task only; RW requires durable journal. */
 #include "tusb.h"
 #include "msc_media.h"
+#include "diag.h"
 #include <stdatomic.h>
 #include <string.h>
 
@@ -22,6 +23,7 @@ static void absent(uint8_t lun)
 
 static void abort_eject(void)
 {
+    if (eject_pending)diag_emit(DIAG_MSC_EJECT_ABORT,medium.state.generation,0);
     if (eject_pending && medium.state.phase == MEDIA_QUIESCING)
         media_file_disconnect(&medium);
     eject_pending=false;
@@ -35,6 +37,7 @@ void msc_media_note_bus_reset(void)
 void msc_media_service(void)
 {
     if (!atomic_exchange(&reset_pending,false)) return;
+    diag_emit(DIAG_USB_RESET,medium.state.generation,0);
     if (medium.state.phase == MEDIA_RW || medium.state.phase == MEDIA_QUIESCING)
         media_file_disconnect(&medium);
     abort_eject();
@@ -173,11 +176,13 @@ bool tud_msc_start_stop_cb(uint8_t lun, uint8_t power, bool start, bool load_eje
         return false;
     }
     if (!present()) { absent(lun); return false; }
+    diag_emit(DIAG_MSC_EJECT_BEGIN,medium.state.generation,0);
     bool ok=medium.state.phase==MEDIA_RW
         ? media_file_prepare_detach_rw(&medium,medium.state.generation,MEDIA_SCSI_EJECT)
         : media_file_detach(&medium,medium.state.generation);
-    if (!ok) { absent(lun); return false; }
+    if (!ok) { diag_emit(DIAG_MSC_EJECT_ERROR,medium.state.generation,0); absent(lun); return false; }
     eject_pending = true; changed = false;
+    diag_emit(DIAG_MSC_EJECT_PREPARED,medium.state.generation,0);
     msc_media_service();
     return eject_pending;
 }
@@ -190,6 +195,7 @@ void tud_msc_scsi_complete_cb(uint8_t lun, uint8_t const cmd[16])
      * successful CSW. The explicit eject and already closed stream are the
      * write barrier. Unexpected commands/resets keep the dirty marker. */
     if (lun || cmd[0]!=0x1b || (cmd[4]&0xf3)!=2) { abort_eject(); return; }
+    diag_emit(DIAG_MSC_EJECT_COMPLETE,medium.state.generation,0);
     if (medium.state.phase==MEDIA_QUIESCING)
         (void)media_file_finish_detach_rw(&medium,medium.state.generation);
     eject_pending=false;
@@ -218,10 +224,12 @@ int32_t tud_msc_scsi_cb(uint8_t lun, uint8_t const cmd[16], void *buffer, uint16
     (void)buffer; (void)size;
     if (cmd[0] == 0x35) {
         if (!ready(lun)) return -1;
+        uint64_t started=diag_now_us();
         if (!media_file_sync(&medium,medium.state.generation)){
             if(medium.state.phase==MEDIA_QUARANTINED)(void)media_file_close_fault(&medium);
             absent(lun);return -1;
         }
+        diag_emit(DIAG_MSC_SYNC,medium.state.generation,diag_us(diag_now_us()-started));
         msc_media_service();
         return present()?0:-1;
     }
