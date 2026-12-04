@@ -97,3 +97,45 @@ Native macOS CI 46852669839 job 143361122209: actual ARM64 macOS 15.8.2, Python 
 Review #39 reproduced a real adapter bypass: raw standard SET_CONFIGURATION with bmRequestType 0x80 configured the actual device without updating the bridge state. The earlier exact-pair denylist did not cover malformed direction/recipient bits. Reject all standard requests 5, 9, 11 regardless of direction/recipient, including the canonical and malformed encodings. Seven fresh-board boundary cases PASS on the historical exact managed firmware. STOP drains the outstanding interrupt transfer before acknowledgement; a subsequent START cannot overlap that worker. Two deterministic worker lifecycle tests PASS (mock transfer, not actual STOP/START traffic); worker faults wake the reader, attempt DISCONNECT and exit nonzero; explicit idle/transfer wall budgets 660/90 s, orderly peer close separate. Real OVMF/HID regression with hardened adapter PASS. Actual idle HID now checks one non-neutral report, subsequent neutral and a two-second guest observation window without another key; first failed native build due to missing bool declaration corrected to unsigned. Full real firmware 4 MiB session with arm/download 409, header-only upload peer close before response (not claimed HTTP 409), unchanged boot/ownership/generations, no partial download and all observed HID neutral, PASS 95.128 s.
 
 Release EFI producer moved unchanged in toolchain and artifact name from Ubuntu UEFI workflow into Firmware build; actual OVMF job depends on both managed firmware and published EFI artifact in the same workflow. Explicit source-rebuild mode remains for ABI experiments; independent Debian GNU-EFI compatibility job remains. Local actual 4/8 MiB feedback with historical exact CI EFI and firmware PASS 247.463 s. New offline verifier extracts NONCE.TXT from both SD copies, REPORT.TXT and RESULT.TXT from O, checks receipt report/result digests, byte equality with host result, and expected actual EFI in I; generation names hexadecimal. USB reset/config counts explicitly bridge-reported (not independent hardware observations). GNU-EFI flags stamp tested locally with unchanged flags (no object rebuild) and an added benign ABI define (GNU-EFI objects and EFI rebuilt, native eject unchanged). This PR changes production EFI build recipe (.rodata and ABI flags), not ESP firmware; new recipe/CI outputs are not automatically the historical Mac-validated bytes. See LK-M2B3 for actual physical gate and open staging timing risk; `-icount` does not distinguish emulator slowdown from firmware USB starvation. No physical or new-head CI result claimed at commit time.
+
+## Separate HID observation budgets (2026-12-04)
+
+Issue #45 records two failed guest observation windows with one received key and
+neutral release reports. These alone are not complete HID passes. The previous
+30 s wall-clock wait combined key transport and guest Stall progress under
+QEMU icount. The new SIM-only harness retains the 30 s transport budget,
+allows a bounded 120 s total observation budget and records wall first-seen
+times plus guest milestones after each 50 successful 10 ms Stall calls.
+It checks for another key after all 200 stalls (rather than 199 before the
+old marker). The dedicated same-candidate HID CI job publishes
+`labkvm-esp-emu-hid-evidence` including `observation.json` even on failure;
+storage feedback evidence remains separate. These changes do not alter
+production firmware, HID lease, hold time, USB bridge, or physical gates.
+Runtime evidence: legacy 30 s deadline failure reproduced on the same
+managed firmware artifact (integration 097c09cc, CI 47382702772) using QEMU
+10.0.13 pinned to one CPU with one competing process. The revised guest
+completed at 25.31 s normally, 48.36 s with one competitor, 73.67 s with two;
+one actual key and neutral release, same boot, idle/disarmed, no QMP.
+A timer-only OVMF control measured 23.70 s for 200 successful 10 ms stalls
+normally, 45.67/45.12 s for two QEMU instances sharing one CPU. Ten local
+MOCK observation-loop cases passed (including missing/late release, duplicate
+key/report, missing/incorrect milestones, missing completion and guest error).
+CI at corrected PR head 505f5fef: HID PASS, complete 22.05 s
+(run 47396010263, artifact 15873352160). Combined #43/#44/#46 commit
+f8ef7e41: HID PASS, complete 32.47 s (run 47396330892, artifact
+15875815746); the former deadline would fail this run. Historical failures
+lack guest milestone timestamps, so their precise causes remain unproven.
+Initial PR implementation had a Python syntax error, corrected in 505f5fef;
+that failed CI is not runtime evidence. Exact source was recovered by
+validation-only GitHub source archive 15871503704 (171 Git blob checks)
+because local GitHub DNS was unavailable. The two supplied offline bundles
+were checksum-verified; local runtime used the historical exact combined
+firmware with matching harness dependencies.
+
+The combined CI bridge stdout contained a neutral report concatenated with
+a request diagnostic. New follow-up writes the synthetic keyboard records
+to dedicated hid-reports.log; the parser preserves all reports and rejects
+malformed records rather than silently filtering them. CI publishes that
+file and runs parser tests. This is diagnostic instrumentation only;
+the production USB bridge and firmware are unchanged. Final trace-specific
+runtime evidence is tracked in PR #46.
