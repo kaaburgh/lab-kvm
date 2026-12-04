@@ -107,6 +107,7 @@ jobs:
             /tmp/labkvm-esp-emu-ci/results/candidate/i*/metrics.json
             /tmp/labkvm-esp-emu-ci/results/candidate/i*/emu.log
             /tmp/labkvm-esp-emu-ci/results/candidate/i*/host.log
+            /tmp/labkvm-esp-emu-ci/results/candidate/i*/session/*-events.jsonl
 
   uefi-release:
     runs-on: ubuntu-24.04
@@ -176,6 +177,7 @@ jobs:
             /tmp/labkvm-ovmf-ci/results/ovmf-two/bridge.log
             /tmp/labkvm-ovmf-ci/results/ovmf-two/qemu.log
             /tmp/labkvm-ovmf-ci/results/ovmf-two/session/artifacts-*/RESULT.TXT
+            /tmp/labkvm-ovmf-ci/results/ovmf-two/session/*-events.jsonl
             /tmp/labkvm-ovmf-ci/results/boundary-*/verified.json
             /tmp/labkvm-ovmf-ci/results/boundary-*/bridge.log
             /tmp/labkvm-ovmf-ci/results/boundary-*/emu.log

@@ -1,7 +1,7 @@
 import os,sys,time,json,struct,hashlib,traceback,subprocess,threading,queue
 from pathlib import Path
 from cosim_tcp import wire
-from lab_kvm import control,storage,session,image
+from lab_kvm import control,storage,session,image,diagnostics
 size_mib=int(sys.argv[5]) if len(sys.argv)>5 else 4
 assert size_mib in (4,8,16,32,64)
 sectors=size_mib*2048
@@ -199,6 +199,7 @@ for gen in range(1,2 if negative else count+1):
   else:raise AssertionError('replay accepted')
  else:
   receipt=session.collect(state,*args,timeout=30,wait=30);log('receipt',receipt)
+  diagnostics.verify_generation(state,gen);log('device event order verified',gen)
   assert receipt['phase']==('ready' if gen<count else 'complete') and receipt['generation']==gen and receipt['nonce']==nonce
   assert (state/f'artifacts-{gen:02d}/RESULT.TXT').read_bytes()==(g/'result.txt').read_bytes()
   assert receipt['output_sha256']==hashlib.sha256(modified).hexdigest()

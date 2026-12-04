@@ -340,3 +340,12 @@ Parallel software-validation lane (2026-12-01): LK-EMU0–LK-EMU4 target the rea
 - **Acceptance:** 20 real sequential 4 MiB OVMF reports in one boot with verified receipt/SD/previous-result hashes; bounded fault suite with fail-closed behavior and independent offline checks; characterize 64 MiB transfer boundary without weakening production timeouts. Distinguish TCP interruption from actual Wi-Fi loss and controlled emulated reset from physical power failure.
 - **Slice budget:** 3/3; endurance, bounded fault suite and size-boundary characterization verified within SIM scope. True AP association recovery deferred pending supported mechanism or physical test. Collect recovery deferred according to review #37; no mutation replay.
 - **Estimated scope:** Large.
+
+### LK-DIAG1 — Retained device event journal and host capture
+- **Status:** Implemented, validation incomplete
+- **Priority:** High
+- **Depends on:** LK-M3B10, LK-M4C, LK-EMU4
+- **Problem / question:** Managed firmware has no UART console; observe actual eject callback and ownership transitions without SD/flash writes or changing the safety protocol.
+- **Evidence:** SOURCE: task-context ring, authenticated paged read, host snapshots and operation trace; native ring and host tests, actual firmware nominal and OVMF event-order assertions wired into CI. Runtime evidence pending; physical evidence separate.
+- **Acceptance:** native concurrency/overwrite tests, host pagination and boot mismatch tests, candidate ESP32 build, actual esp-emu and OVMF snapshots proving dirty/export/eject/close/callback/clean/returned order and uploaded private synthetic-run evidence. No automatic mutation replay or changes to physical candidate gate. See [host session](docs/host-session.md).
+- **Estimated scope:** Medium.

@@ -35,7 +35,7 @@ def main():
     env=dict(os.environ,PYTHONPATH=f'{work}/src/host:{work}/upstream/tools:{work}/wheels',PATH=f'{work}/tools/usr/bin:{work}/tools/usr/sbin:'+os.environ['PATH'])
     os.environ.update(PATH=env["PATH"]);started=time.monotonic()
     sys.path.insert(0,str(work/'src/host'))
-    from lab_kvm import control,session
+    from lab_kvm import control,session,diagnostics
     subprocess.run([sys.executable,work/'setup.py',r],env=env,check=True)
     uefi=work/'src/uefi'
     if a.efi_artifact:
@@ -127,6 +127,7 @@ def main():
             sub=session.submit(state,*args,probe,r/'eject.efi',r/'session.efi' if g==1 else None,size_mib=size_mib,timeout=30,artifact_names=['RESULT.TXT'])
             print('submitted',g,sub,flush=True);assert sub['operator_start_required']==(g==1)
             receipt=session.collect(state,*args,timeout=30,wait=240 if size_mib==8 else 180)
+            diagnostics.verify_generation(state,g)
             print('receipt',g,receipt,flush=True)
             assert receipt['phase']==('complete' if g==count else 'ready') and receipt['generation']==g and receipt['nonce'] not in nonces
             nonces.add(receipt['nonce'])
