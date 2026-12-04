@@ -15,6 +15,7 @@ def main():
     p.add_argument('--ovmf-vars',type=Path,required=True)
     p.add_argument('--tag',default='ovmf-hid')
     a=p.parse_args()
+    if not __debug__:p.error('assertions must be enabled')
     if not re.fullmatch(r'ovmf-hid(?:-[a-z0-9]+)?',a.tag):p.error('invalid fresh test tag')
     work=a.work.resolve(strict=True); r=work/'results'/a.tag
     env=dict(os.environ,PYTHONPATH=f'{work}/src/host:{work}/upstream/tools:{work}/wheels',ESP_EMU_DISABLE_AUTOUPDATES='1')
@@ -54,8 +55,11 @@ def main():
     observation={'pass':False,'transport_wall_budget_s':TRANSPORT_WALL_S,
                  'observation_wall_budget_s':OBSERVATION_WALL_S,'first_seen_s':{}}
     start=None
+    phase='launch'
+    launched=time.monotonic()
     try:
         launch('emu');launch('bridge');time.sleep(2);launch('qemu')
+        phase='ready'
         for _ in range(45):
             alive()
             try:
@@ -64,47 +68,23 @@ def main():
             except control.ControlError:pass
             time.sleep(1)
         else:raise TimeoutError('HID ready')
+        observation['ready_wall_s']=round(time.monotonic()-launched,6)
         assert s['serial']=='240ac4000001'
+        phase='arm'
         lease=control.request(*args,'/v1/arm',{'boot_id':s['boot_id'],'serial':s['serial'],'lease_ms':30000},timeout=10)
+        phase='key'
+        key_start=time.monotonic()
         control.request(*args,'/v1/key',{'boot_id':s['boot_id'],'lease_id':lease['lease_id'],'seq':1,'modifier':0,'usage':4,'hold_ms':100},timeout=10)
         # One mutation only. QEMU icount measures guest execution, not runner
         # wall time. Keep transport deadline; separately allow guest progress.
         start=time.monotonic()
+        observation['key_request_wall_s']=round(start-key_start,6)
+        phase='transport'
         while True:
             alive()
             elapsed=time.monotonic()-start
             serial=read('serial.log');log=read('bridge.log')
-            reports=re.findall(r'^HID report ([0-9a-f]{16})
-        control.request(*args,'/v1/disarm',timeout=10)
-        final=control.request(*args,'/v1/status',timeout=10)
-        assert final['boot_id']==s['boot_id'] and not final['armed'] and final['storage']=='idle' and final['storage_generation']==0 and final['media_generation']==0
-        serial=read('serial.log');log=read('bridge.log')
-        assert serial.count('LabKVM HID received a')==1 and 'LabKVM HID unexpected key' not in serial
-        reports=re.findall(r'^HID report ([0-9a-f]{16})$',log,re.M)
-        assert [x for x in reports if x!='0'*16]==['0000040000000000'],reports
-        assert '0'*16 in reports[reports.index('0000040000000000')+1:]
-        result={'pass':True,'received':'a','neutral_after_press':True,'non_neutral_reports':1,'guest_observation_window_ms':2000,'storage':'idle','same_boot':True,'no_qmp':True}
-        (r/'verified.json').write_text(json.dumps(result,indent=2)+'\n');print(result,flush=True)
-        observation['pass']=True
-    except Exception as exc:
-        observation['error_type']=type(exc).__name__
-        # Do not publish exception contents (may contain connection details).
-        raise
-    finally:
-        seen=observation['first_seen_s']
-        observation['elapsed_s']=round(time.monotonic()-start,6) if start is not None else None
-        observation['complete_after_legacy_30s']=seen.get('complete',0)>30
-        observation['process_exit_before_teardown']={name:proc.poll() for name,proc in procs.items()}
-        (r/'observation.json').write_text(json.dumps(observation,indent=2)+'\n')
-        print('HID observation evidence',json.dumps(observation),flush=True)
-        for n in ('qemu','bridge','emu'):
-            proc=procs.get(n)
-            if proc and proc.poll() is None:
-                proc.terminate()
-                try:proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:proc.kill();proc.wait()
-if __name__=='__main__':main()
-,log,re.M)
+            reports=re.findall(r'^HID report ([0-9a-f]{16})$',log,re.M)
             nonneutral=[x for x in reports if x!='0'*16]
             assert nonneutral in ([],['0000040000000000']),nonneutral
             assert serial.count('LabKVM HID received a')<=1,serial
@@ -127,14 +107,15 @@ if __name__=='__main__':main()
                 raise TimeoutError('HID key/press/release transport deadline')
             if transport and max(seen[x] for x in ('key','press','release'))>TRANSPORT_WALL_S:
                 raise TimeoutError('HID transport observed after deadline')
-            if 'complete' in seen:
+            if transport:phase='guest-observation'
+            if 'complete' in seen and transport:
                 assert progress==list(PROGRESS),progress
-                assert transport,'guest complete without full HID transport evidence'
                 if elapsed>OBSERVATION_WALL_S:raise TimeoutError('HID guest observation after deadline')
                 break
             if elapsed>=OBSERVATION_WALL_S:
                 raise TimeoutError('HID guest observation window deadline')
             time.sleep(.2)
+        phase='final-status'
         control.request(*args,'/v1/disarm',timeout=10)
         final=control.request(*args,'/v1/status',timeout=10)
         assert final['boot_id']==s['boot_id'] and not final['armed'] and final['storage']=='idle' and final['storage_generation']==0 and final['media_generation']==0
@@ -145,11 +126,26 @@ if __name__=='__main__':main()
         assert '0'*16 in reports[reports.index('0000040000000000')+1:]
         result={'pass':True,'received':'a','neutral_after_press':True,'non_neutral_reports':1,'guest_observation_window_ms':2000,'storage':'idle','same_boot':True,'no_qmp':True}
         (r/'verified.json').write_text(json.dumps(result,indent=2)+'\n');print(result,flush=True)
+        observation['pass']=True
+        phase='complete'
+    except Exception as exc:
+        observation['error_type']=type(exc).__name__
+        observation['failed_phase']=phase
+        # Do not publish exception contents (may contain connection details).
+        raise
     finally:
-        for n in ('qemu','bridge','emu'):
-            proc=procs.get(n)
-            if proc and proc.poll() is None:
-                proc.terminate()
-                try:proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:proc.kill();proc.wait()
+        seen=observation['first_seen_s']
+        observation['elapsed_s']=round(time.monotonic()-start,6) if start is not None else None
+        observation['complete_after_legacy_30s']=seen.get('complete',0)>30
+        observation['process_exit_before_teardown']={name:proc.poll() for name,proc in procs.items()}
+        try:
+            (r/'observation.json').write_text(json.dumps(observation,indent=2)+'\n')
+            print('HID observation evidence',json.dumps(observation),flush=True)
+        finally:
+            for n in ('qemu','bridge','emu'):
+                proc=procs.get(n)
+                if proc and proc.poll() is None:
+                    proc.terminate()
+                    try:proc.wait(timeout=5)
+                    except subprocess.TimeoutExpired:proc.kill();proc.wait()
 if __name__=='__main__':main()
