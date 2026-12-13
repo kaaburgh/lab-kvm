@@ -17,7 +17,8 @@ jobs:
     steps:
       - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates gcc libc6-dev make binutils gnu-efi mtools qemu-system-x86 ovmf clang lld python3 python3-cryptography openssl
       - uses: actions/checkout@v4
-      - run: dpkg-query -W gnu-efi mtools qemu-system-x86 ovmf
+      - run: dpkg-query -W gnu-efi mtools qemu-system-x86 ovmf clang lld
+      - run: python3 tests/native_repro.py
       - run: make -C uefi all eject test-eject session-sim runner runner-sim test-native-payload
       - run: python3 uefi/build_native.py --source uefi/probe_native.c --output uefi/build/probe-native.efi
       - run: LABKVM_TEST_FAT=1 python3 -m unittest discover -s tests -v
@@ -41,4 +42,5 @@ jobs:
           done
           brew list --versions llvm lld mtools
           mformat -V
+          python tests/native_repro.py --clang "$(brew --prefix llvm)/bin/clang" --lld-link "$(brew --prefix lld)/bin/lld-link"
           python tests/native_build_smoke.py --clang "$(brew --prefix llvm)/bin/clang" --lld-link "$(brew --prefix lld)/bin/lld-link"
