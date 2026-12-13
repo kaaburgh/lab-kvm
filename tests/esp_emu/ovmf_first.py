@@ -7,6 +7,7 @@ The separate read-only boot disk contains only a simulator bootstrap.
 """
 import argparse, hashlib, json, os, re, shutil, signal, socket, subprocess, sys, time
 from pathlib import Path
+from verify_device_events import verify_generation
 
 HERE=Path(__file__).resolve().parent
 
@@ -106,8 +107,6 @@ def main():
         have_device_events=s.get('event_log_version')==1
         if a.require_device_events:
             assert have_device_events, 'candidate missing device event API'
-        if have_device_events:
-            from lab_kvm import diagnostics
         args=(f'https://127.0.0.1:{hp}',r/'synthetic/device.pem',r/'synthetic/token.txt')
         state=r/'session';session.initialize(state,*args,s['serial'],count,timeout=30,approved=True,boot_id=s['boot_id'])
         previous=None;last=None;nonces=set()
@@ -133,7 +132,9 @@ def main():
             sub=session.submit(state,*args,probe,r/'eject.efi',r/'session.efi' if g==1 else None,size_mib=size_mib,timeout=30,artifact_names=['RESULT.TXT'])
             print('submitted',g,sub,flush=True);assert sub['operator_start_required']==(g==1)
             receipt=session.collect(state,*args,timeout=30,wait=240 if size_mib==8 else 180)
-            if have_device_events:diagnostics.verify_generation(state,g)
+            if have_device_events:
+                event_snapshot=verify_generation(state,g,require_stack=a.require_device_events)
+                print('device memory watermarks',g,{k:event_snapshot.get(k) for k in ('free_heap','min_free_heap','stack_min_free')},flush=True)
             print('receipt',g,receipt,flush=True)
             assert receipt['phase']==('complete' if g==count else 'ready') and receipt['generation']==g and receipt['nonce'] not in nonces
             nonces.add(receipt['nonce'])

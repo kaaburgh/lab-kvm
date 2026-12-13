@@ -95,6 +95,7 @@ jobs:
           path: managed-artifact
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: python3 -m venv --system-site-packages /tmp/labkvm-venv
+      - run: /tmp/labkvm-venv/bin/python tests/esp_emu/test_device_events.py
       - run: |
           /tmp/labkvm-venv/bin/python tests/esp_emu/prepare_ci.py --repo "$GITHUB_WORKSPACE" --artifact "$GITHUB_WORKSPACE/managed-artifact" --commit "$GITHUB_SHA" --work /tmp/labkvm-esp-emu-ci --workers 1
       - uses: actions/upload-artifact@v4
@@ -256,3 +257,4 @@ jobs:
             /tmp/labkvm-fault-ci/results/ci-*/emu.log
             /tmp/labkvm-fault-ci/results/ci-*/proxy.log
             /tmp/labkvm-fault-ci/results/ci-*/offline-verified.json
+            /tmp/labkvm-fault-ci/results/ci-*/eject-events-*.json

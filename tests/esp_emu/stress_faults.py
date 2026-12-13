@@ -147,12 +147,18 @@ class UsbPeer:
 
 
 def peer(r, case, hp, up, cp, reset_mode):
-    from lab_kvm import control, storage, session
+    from lab_kvm import control, storage, session, diagnostics
+    from verify_device_events import verify_interrupted_eject
     kinds = (control.ControlError, session.SessionError)
     args = (f'https://127.0.0.1:{hp}', r/'synthetic/device.pem', r/'synthetic/token.txt')
     state = r/'session'
     usb = UsbPeer(up)
     observations = {}
+    def eject_snapshot(label,boot):
+        snap=diagnostics.snapshot(*args,boot,timeout=10)
+        (r/f'eject-events-{label}.json').write_text(json.dumps(snap,indent=2)+'\n')
+        verify_interrupted_eject(snap,1,boot)
+        return snap['last_seq']
     def current():
         return control.request(*args, '/v1/status', timeout=10)
     def poll(predicate, label):
@@ -291,12 +297,13 @@ def peer(r, case, hp, up, cp, reset_mode):
             if case in USB_FAULTS:
                 if case.startswith('eject-'):
                     tag=usb.send_cbw(bytes([0x1b,0,0,0,2,0]))
-                    # Later SETUP is a control barrier, not direct proof that
-                    # start_stop_cb has run. No bulk IN for CSW before fault.
+                    # Later SETUP is a control barrier; the device event log
+                    # must independently prove stream close. No bulk IN for CSW.
                     assert usb.c.ctrl(0x80,8,n=1)[1]==b'\x01'
                     before=current();assert before['boot_id']==boot and before['storage']=='exported',before
                     observations['eject_cbw']=tag;observations['eject_csw_read_before_fault']=False
-                    observations['eject_callback_precondition']='inferred-from-ordering'
+                    observations['eject_before_last_seq']=eject_snapshot('before',boot)
+                    observations['eject_callback_precondition']='observed-stream-closed-no-completion'
                     log('eject CBW acknowledged; no CSW read',tag,before)
                 if case=='eject-chip-reset':
                     ctl('reset');usb.close();usb=None
@@ -317,7 +324,7 @@ def peer(r, case, hp, up, cp, reset_mode):
                     assert st==0 and len(raw)==13, (st,raw.hex())
                     assert struct.unpack('<IIIB',raw)==(0x53425355,tag,0,0),raw.hex()
                     observations['post_reset_eject_csw']=raw.hex()
-                    observations['eject_callback_precondition']='confirmed-by-matching-success-csw-after-bot-reset'
+                    observations['post_reset_csw_evidence']='matching-success-csw-after-bot-reset'
                     time.sleep(1)
                     after_csw=current();log('status after old CSW',after_csw)
                     assert after_csw['storage']!='returned','BOT reset led to returned after stale CSW'
@@ -327,6 +334,8 @@ def peer(r, case, hp, up, cp, reset_mode):
                 v=poll(lambda v:v['storage']=='quarantined','quarantine after USB fault')
                 assert (v['boot_id']!=boot)==(case=='eject-chip-reset') and v['media_generation']==1 and not v['armed'],v
                 usb.no_medium()
+                if case in ('eject-bot-reset','eject-bus-reset'):
+                    observations['eject_after_last_seq']=eject_snapshot('after',boot)
                 reject(lambda:control.request(*args,'/v1/arm',{'boot_id':v['boot_id'],'serial':v['serial'],'lease_ms':1000},timeout=10),'HTTP 409',kinds)
                 reject(collect,'Controller boot changed' if case=='eject-chip-reset' else 'Unexpected',kinds)
                 checked_state('submitted');assert not (state/'output-01.img').exists()

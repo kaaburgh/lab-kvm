@@ -42,6 +42,9 @@ def _validate(page, after, boot):
     if not isinstance(page, dict) or page.get("version") != 1 or page.get("boot_id") != boot:
         raise control.ControlError("Device log identity/version mismatch")
     keys = ("first_seq", "last_seq", "overwritten", "uptime_us", "free_heap", "min_free_heap")
+    # Additive v1 field: historical exact artifacts do not have it.
+    if "stack_min_free" in page:
+        keys += ("stack_min_free",)
     if not all(_uint(page.get(k)) for k in keys):
         raise control.ControlError("Invalid device log counters")
     first, last = page["first_seq"], page["last_seq"]
@@ -101,18 +104,20 @@ def _append(directory, filename, record):
 
 
 def trace(directory, operation, started, *, result=None, error=None):
-    record = {"time_ns": time.time_ns(), "operation": operation,
-              "elapsed_ms": round((time.monotonic()-started)*1000, 3), "ok": error is None}
-    if error is not None:
-        record["error_type"] = type(error).__name__
-    if isinstance(result, dict):
-        for key in ("phase", "storage", "generation", "step", "bytes"):
-            value = result.get(key)
-            if type(value) is int or (isinstance(value, str) and NAME.fullmatch(value)):
-                record[key] = value
     try:
+        record = {"time_ns": time.time_ns(), "operation": operation,
+                  "elapsed_ms": round((time.monotonic()-started)*1000, 3), "ok": error is None}
+        if error is not None:
+            record["error_type"] = type(error).__name__
+        if isinstance(result, dict):
+            for key in ("phase", "storage", "generation", "step", "bytes"):
+                value = result.get(key)
+                if type(value) is int or (isinstance(value, str) and NAME.fullmatch(value)):
+                    record[key] = value
         _append(directory, "host-events.jsonl", record)
-    except OSError:
+    except Exception:
+        # Diagnostic failure must not replace the operation's real outcome.
+        # Deliberately do not swallow BaseException (e.g. KeyboardInterrupt).
         pass
 
 
@@ -121,23 +126,8 @@ def capture(directory, url, ca, token_file, boot_id, timeout):
     try:
         value = snapshot(url, ca, token_file, boot_id, timeout)
         _append(directory, "device-events.jsonl", {"time_ns": time.time_ns(), "snapshot": value})
-    except (control.ControlError, OSError, ValueError) as exc:
+    except Exception as exc:
         trace(directory, "device-log", started, error=exc)
     else:
         trace(directory, "device-log", started)
 
-
-def verify_generation(directory, generation):
-    """Simulator assertion on captured production events, not synthetic proof."""
-    snapshots = [json.loads(line)["snapshot"] for line in
-                 (Path(directory)/"device-events.jsonl").read_text().splitlines()]
-    assert snapshots and len({s["boot_id"] for s in snapshots}) == 1
-    log = snapshots[-1]
-    assert log["overwritten"] == 0
-    names = [e["event"] for e in log["events"] if e["generation"] == generation]
-    expected = ["uploading", "stage.write-us", "stage.fsync-us", "stage.sync-close-us", "stage.verify-us", "staged",
-                "export-pending", "journal.dirty", "exported", "msc.eject-request",
-                "msc.stream-closed", "msc.eject-complete-cb", "journal.clean", "returned", "downloading", "returned"]
-    cursor = iter(names)
-    for name in expected:
-        assert name in cursor, (name, names)

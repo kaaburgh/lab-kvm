@@ -12,6 +12,8 @@
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "esp_system.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include <inttypes.h>
 #include "esp_wifi.h"
 #include "nvs.h"
@@ -20,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+enum { LABKVM_MAX_URI_HANDLERS = 8 };
 static const char *TAG = "control";
 static char token[65], cert[4096], key_pem[4096], boot_id[33];
 static httpd_handle_t server;
@@ -166,9 +169,10 @@ static esp_err_t logs_handler(httpd_req_t *r)
     httpd_resp_set_hdr(r,"Cache-Control","no-store");
     snprintf(body,sizeof body,"{\"version\":1,\"boot_id\":\"%s\",\"first_seq\":%" PRIu64
         ",\"last_seq\":%" PRIu64 ",\"overwritten\":%" PRIu64
-        ",\"uptime_us\":%" PRIu64 ",\"free_heap\":%lu,\"min_free_heap\":%lu,\"events\":[",
+        ",\"uptime_us\":%" PRIu64 ",\"free_heap\":%lu,\"min_free_heap\":%lu,\"stack_min_free\":%lu,\"events\":[",
         boot_id,page.first_seq,page.last_seq,page.first_seq-1,event_log_now(),
-        (unsigned long)esp_get_free_heap_size(),(unsigned long)esp_get_minimum_free_heap_size());
+        (unsigned long)esp_get_free_heap_size(),(unsigned long)esp_get_minimum_free_heap_size(),
+        (unsigned long)uxTaskGetStackHighWaterMark(NULL));
     if(httpd_resp_send_chunk(r,body,HTTPD_RESP_USE_STRLEN)!=ESP_OK)return ESP_FAIL;
     for(size_t i=0;i<page.count;++i){
         event_record *e=&records[i];
@@ -431,7 +435,7 @@ esp_err_t labkvm_net_start(const char *boot_detail)
     httpd_ssl_config_t ssl=HTTPD_SSL_CONFIG_DEFAULT();
     ssl.servercert=(const uint8_t*)cert;ssl.servercert_len=strlen(cert)+1;
     ssl.prvtkey_pem=(const uint8_t*)key_pem;ssl.prvtkey_len=strlen(key_pem)+1;
-    ssl.httpd.max_uri_handlers=8;
+    ssl.httpd.max_uri_handlers=LABKVM_MAX_URI_HANDLERS;
     ssl.httpd.max_open_sockets=3;ssl.httpd.lru_purge_enable=true;
     ssl.httpd.recv_wait_timeout=3;ssl.httpd.send_wait_timeout=3;
     e=httpd_ssl_start(&server,&ssl);if(e!=ESP_OK){stop_retry();esp_wifi_stop();return e;}
@@ -445,6 +449,8 @@ esp_err_t labkvm_net_start(const char *boot_detail)
         {.uri="/v1/storage/export",.method=HTTP_POST,.handler=export_handler},
         {.uri="/v1/storage/download",.method=HTTP_GET,.handler=download_handler}
     };
+    _Static_assert(sizeof(uris)/sizeof(uris[0]) <= LABKVM_MAX_URI_HANDLERS,
+                   "HTTPS URI table exceeds configured handler capacity");
     for(unsigned i=0;i<sizeof(uris)/sizeof(uris[0]);++i){
         e=httpd_register_uri_handler(server,&uris[i]);
         if(e!=ESP_OK){httpd_ssl_stop(server);server=NULL;stop_retry();esp_wifi_stop();return e;}

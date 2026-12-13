@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 from lab_kvm import diagnostics, control
@@ -35,3 +38,23 @@ class DiagnosticsTest(unittest.TestCase):
         with patch.object(diagnostics,"_page",return_value=p):
             with self.assertRaises(control.ControlError):
                 diagnostics.snapshot(None,None,None,BOOT)
+
+    def test_stack_watermark_additive(self):
+        for value in (0, 2048):
+            with patch.object(diagnostics, "_page", side_effect=lambda u,c,t,a,to: dict(page(a), stack_min_free=value)):
+                self.assertEqual(diagnostics.snapshot(None,None,None,BOOT)["stack_min_free"], value)
+        for value in (-1, True, "2048"):
+            with patch.object(diagnostics, "_page", return_value=dict(page(0), stack_min_free=value)):
+                with self.assertRaises(control.ControlError):
+                    diagnostics.snapshot(None,None,None,BOOT)
+        with patch.object(diagnostics, "_page", side_effect=lambda u,c,t,a,to: page(a)):
+            self.assertNotIn("stack_min_free", diagnostics.snapshot(None,None,None,BOOT))
+
+    def test_unexpected_snapshot_failure_recorded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(diagnostics, "snapshot", side_effect=RuntimeError("private detail")):
+                diagnostics.capture(directory,None,None,None,BOOT,5)
+            entry=json.loads((Path(directory)/"host-events.jsonl").read_text())
+            self.assertEqual(entry["error_type"], "RuntimeError")
+            self.assertFalse(entry["ok"])
+            self.assertNotIn("private detail", str(entry))

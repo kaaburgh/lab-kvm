@@ -30,7 +30,9 @@ read-only `GET /v1/logs?after=0`. The 1024-record RAM ring overwrites the
 oldest records; sequence, monotonic microseconds, generation, static event name,
 and integer detail are included. Boot ID identifies the entire snapshot.
 Zero generation denotes a device-wide event. The response includes uptime,
-current/minimum free heap and overwritten count; cursor pages are bounded at
+current/minimum free heap, HTTPS task minimum unused stack in bytes
+(`stack_min_free`, sampled at response header construction, additive to v1),
+and overwritten count; cursor pages are bounded at
 64 events. No UART, flash, SD journal change, credentials or payload logging.
 
 Sessions save private `device-events.jsonl` snapshots after init, submit and
@@ -38,7 +40,9 @@ collect (including failed operations), not during transfer or status polling.
 Snapshots may overlap; deduplicate by boot ID and sequence. A reset loses
 uncollected events. `host-events.jsonl` records operation outcomes, allowlisted
 receipt fields, wall time and elapsed milliseconds, including diagnostic
-collection failures. Diagnostics are best effort and do not authorize any
+collection failures (exception type only). Diagnostics are best effort;
+ordinary snapshot or trace exceptions cannot replace a session result or error.
+They do not authorize any
 mutation or advance the session. USB reset/unplug notification may coalesce;
 completion callback records execution, not independent proof of CSW receipt.
 Stage write time sums fwrite calls; fsync-us sums actual fsync calls only,

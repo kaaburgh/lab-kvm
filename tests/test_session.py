@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -136,3 +137,35 @@ class SessionTests(unittest.TestCase):
         self.assertFalse((self.path/"artifacts-01").exists())
         with self.assertRaises(session.SessionError):self.step(False)
         self.assertEqual(len(self.fake.calls),3)
+
+    def enable_diagnostics(self):
+        with session._locked(self.path):
+            s=session._load(self.path)
+            s["event_log_version"]=1
+            session._save(self.path,s)
+
+    def test_snapshot_failure_preserves_success(self):
+        self.enable_diagnostics()
+        with patch.object(session.diagnostics,"snapshot",side_effect=RuntimeError("unexpected")):
+            r=session.submit(self.path,"https://selected",self.ca,Path("token"),Path("probe"),Path("eject"),Path("runner"))
+            self.assertEqual(r["phase"],"submitted")
+            self.assertEqual(session.collect(self.path,"https://selected",self.ca,Path("token"),wait=5)["phase"],"ready")
+        self.assertEqual(session.show(self.path)["phase"],"ready")
+        entries=[json.loads(line) for line in (self.path/"host-events.jsonl").read_text().splitlines()]
+        self.assertEqual([x["error_type"] for x in entries if x["operation"]=="device-log"],["RuntimeError","RuntimeError"])
+
+    def test_snapshot_failure_preserves_original_error(self):
+        self.enable_diagnostics()
+        with patch.object(session.diagnostics,"snapshot",side_effect=RuntimeError("unexpected")), patch.object(session.storage,"upload",return_value={}):
+            with self.assertRaisesRegex(session.SessionError,"Upload proof mismatch"):
+                self.step()
+        self.assertEqual(session.show(self.path)["phase"],"inflight")
+
+    def test_diagnostic_write_failure_preserves_original_error_and_success(self):
+        self.enable_diagnostics()
+        with patch.object(session.diagnostics,"snapshot",return_value={}), patch.object(session.diagnostics,"_append",side_effect=RuntimeError("unexpected write")):
+            self.assertEqual(self.step()["phase"],"ready")
+            self.fake.fail_upload=True
+            with self.assertRaisesRegex(control.ControlError,"ambiguous response"):
+                self.step(False)
+        self.assertEqual(session.show(self.path)["phase"],"inflight")
