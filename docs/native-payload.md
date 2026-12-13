@@ -20,3 +20,28 @@ python3 tests/native_build_smoke.py --clang "$(brew --prefix llvm)/bin/clang" --
 ```
 
 It does not publish binaries, access hardware or execute EFI. CI uses this command independently of the Linux GNU-EFI and emulator jobs.
+
+## Reproducible native builds
+
+Native Makefile targets and `build_native.py` require LLD with `/Brepro`:
+the PE COFF timestamp is derived from the executable hash rather than wall
+time. The Makefile tracks the native linker flags so existing objects are
+relinked when the recipe changes. A separate native compile stamp tracks the
+compiler command, shared flags, additional preprocessor flags and per-variant
+flags; all five Makefile objects are rebuilt when those inputs change. The
+regression also exercises incremental rebuilds, including unchanged and
+restored compile inputs. The regression builds five native binaries
+(release eject and probe, three simulator-only variants) in separate clean
+directories, waits at least two seconds between build starts, validates each
+PE image and compares the complete bytes:
+
+```sh
+python3 tests/native_repro.py
+```
+
+On macOS pass the same explicit Homebrew tool paths as the smoke command.
+The regression records the actual compiler/linker versions and SHA-256
+digests. Reproducibility is scoped to the same toolchain and inputs, not
+across toolchain versions or different source content. Release artifacts
+with changed bytes require a new candidate identity and the exact intended
+Mac preflight. Previously gated historical artifacts are not replaced.
