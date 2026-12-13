@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#include "event_log.h"
 #include "media_stage.h"
 #include <fcntl.h>
 #include <unistd.h>
@@ -30,8 +31,17 @@ static FILE *new_file(const char *path)
     return f;
 }
 
+static void report_write(media_stage *s)
+{
+    if(!s->write_logged){
+        s->write_logged=true;
+        event_log_emit("stage.write-us",s->generation,s->write_us>INT32_MAX?INT32_MAX:(int32_t)s->write_us);
+    }
+}
+
 void media_stage_abort(media_stage *s)
 {
+    report_write(s);
     if(s->input)fclose(s->input);
     if(s->output)fclose(s->output);
     s->input=s->output=NULL;s->failed=true;s->complete=false;
@@ -56,16 +66,24 @@ bool media_stage_append(media_stage *s,const void *bytes,uint32_t size)
 {
     if(!s->input||!s->output||s->failed||!bytes||!size||
        size>s->size-s->written)return false;
-    if(fwrite(bytes,1,size,s->input)!=size||fwrite(bytes,1,size,s->output)!=size){
+    uint64_t start=event_log_now();
+    bool ok=fwrite(bytes,1,size,s->input)==size&&fwrite(bytes,1,size,s->output)==size;
+    s->write_us+=event_log_now()-start;
+    if(!ok){
         media_stage_abort(s);return false;
     }
     s->written+=size;return true;
 }
 
-static bool sync_close(FILE **f)
+static bool sync_close(FILE **f,uint64_t *fsync_us)
 {
     if(!*f)return false;
-    bool ok=fflush(*f)==0&&fsync(fileno(*f))==0;
+    bool ok=fflush(*f)==0;
+    if(ok){
+        uint64_t start=event_log_now();
+        ok=fsync(fileno(*f))==0;
+        *fsync_us+=event_log_now()-start;
+    }
     if(fclose(*f)!=0)ok=false;
     *f=NULL;return ok;
 }
@@ -113,11 +131,18 @@ bool media_stage_finish(media_stage *s)
     if(!s->input||!s->output||s->failed||s->written!=s->size){
         media_stage_abort(s);return false;
     }
-    bool a=sync_close(&s->input),b=sync_close(&s->output);
+    report_write(s);
+    uint64_t start=event_log_now(),fsync_us=0;
+    bool a=sync_close(&s->input,&fsync_us),b=sync_close(&s->output,&fsync_us);
+    event_log_emit("stage.fsync-us",s->generation,fsync_us>INT32_MAX?INT32_MAX:(int32_t)fsync_us);
+    event_log_emit("stage.sync-close-us",s->generation,event_log_elapsed(start));
     uint8_t x[32],y[32];
-    if(!a||!b||!media_sha256_file(s->input_path,s->size,x)||
-       !media_sha256_file(s->output_path,s->size,y)||
-       memcmp(x,s->expected,32)||memcmp(y,s->expected,32)){
+    start=event_log_now();
+    bool ok=a&&b&&media_sha256_file(s->input_path,s->size,x)&&
+       media_sha256_file(s->output_path,s->size,y)&&
+       !memcmp(x,s->expected,32)&&!memcmp(y,s->expected,32);
+    event_log_emit("stage.verify-us",s->generation,event_log_elapsed(start));
+    if(!ok){
         media_stage_abort(s);return false;
     }
     s->complete=true;return true;

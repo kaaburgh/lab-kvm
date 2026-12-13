@@ -1,4 +1,5 @@
 /* Development HTTPS control. No plaintext fallback, no default credentials. */
+#include "event_log.h"
 #include "net_control.h"
 #include "wifi_retry.h"
 #include "control.h"
@@ -10,6 +11,10 @@
 #include "esp_netif.h"
 #include "esp_random.h"
 #include "esp_timer.h"
+#include "esp_system.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include <inttypes.h>
 #include "esp_wifi.h"
 #include "nvs.h"
 #include "nvs_flash.h"
@@ -17,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+enum { LABKVM_MAX_URI_HANDLERS = 8 };
 static const char *TAG = "control";
 static char token[65], cert[4096], key_pem[4096], boot_id[33];
 static httpd_handle_t server;
@@ -129,13 +135,54 @@ static esp_err_t status_handler(httpd_req_t *r)
     char body[640];
     snprintf(body,sizeof(body),"{\"version\":1,\"serial\":\"%s\",\"boot_id\":\"%s\","
         "\"connected\":%s,\"armed\":%s,\"lease_id\":%lu,\"last_seq\":%lu,"
-        "\"ready\":%s,\"result\":\"%s\",\"storage\":\"%s\",\"storage_generation\":%lu,\"media_generation\":%llu,\"storage_bytes\":%lu,\"storage_boot_detail\":\"%s\"}",
+        "\"ready\":%s,\"result\":\"%s\",\"storage\":\"%s\",\"storage_generation\":%lu,\"media_generation\":%llu,\"storage_bytes\":%lu,\"storage_boot_detail\":\"%s\",\"event_log_version\":1}",
         control_serial(),boot_id,s.connected?"true":"false",s.armed?"true":"false",
         (unsigned long)s.lease_id,(unsigned long)s.seq,s.phase==KEY_IDLE?"true":"false",
         result_name(s.result),storage_phase_name(media.phase),
         (unsigned long)media.generation,(unsigned long long)media.media_generation,(unsigned long)media.size,
         storage_boot_detail);
     return respond(r,"200 OK",body);
+}
+
+/* Strict numeric cursor, bounded snapshot page, no storage or control mutation. */
+static esp_err_t logs_handler(httpd_req_t *r)
+{
+    if(!auth(r))return unauthorized(r);
+    if(r->content_len)return ESP_FAIL;
+    uint64_t after=0;
+    size_t len=httpd_req_get_url_query_len(r);
+    if(len){
+        char query[27];
+        if(len>=sizeof query||httpd_req_get_url_query_str(r,query,sizeof query)!=ESP_OK||
+           strncmp(query,"after=",6)||!query[6])
+            return respond(r,"400 Bad Request","{\"error\":\"invalid cursor\"}");
+        for(const char *p=query+6;*p;++p){
+            if(*p<'0'||*p>'9'||after>(UINT64_MAX-(unsigned)(*p-'0'))/10)
+                return respond(r,"400 Bad Request","{\"error\":\"invalid cursor\"}");
+            after=after*10+(unsigned)(*p-'0');
+        }
+    }
+    event_record records[EVENT_LOG_PAGE];
+    event_page page=event_log_read(after,records);
+    char body[320];
+    httpd_resp_set_type(r,"application/json");
+    httpd_resp_set_hdr(r,"Cache-Control","no-store");
+    snprintf(body,sizeof body,"{\"version\":1,\"boot_id\":\"%s\",\"first_seq\":%" PRIu64
+        ",\"last_seq\":%" PRIu64 ",\"overwritten\":%" PRIu64
+        ",\"uptime_us\":%" PRIu64 ",\"free_heap\":%lu,\"min_free_heap\":%lu,\"stack_min_free\":%lu,\"events\":[",
+        boot_id,page.first_seq,page.last_seq,page.first_seq-1,event_log_now(),
+        (unsigned long)esp_get_free_heap_size(),(unsigned long)esp_get_minimum_free_heap_size(),
+        (unsigned long)uxTaskGetStackHighWaterMark(NULL));
+    if(httpd_resp_send_chunk(r,body,HTTPD_RESP_USE_STRLEN)!=ESP_OK)return ESP_FAIL;
+    for(size_t i=0;i<page.count;++i){
+        event_record *e=&records[i];
+        snprintf(body,sizeof body,"%s{\"seq\":%" PRIu64 ",\"time_us\":%" PRIu64
+            ",\"generation\":%" PRIu64 ",\"event\":\"%s\",\"detail\":%" PRId32 "}",
+            i?",":"",e->seq,e->time_us,e->generation,e->name,e->detail);
+        if(httpd_resp_send_chunk(r,body,HTTPD_RESP_USE_STRLEN)!=ESP_OK)return ESP_FAIL;
+    }
+    if(httpd_resp_send_chunk(r,"]}",2)!=ESP_OK)return ESP_FAIL;
+    return httpd_resp_send_chunk(r,NULL,0);
 }
 
 static esp_err_t arm_handler(httpd_req_t *r)
@@ -279,6 +326,7 @@ static esp_err_t download_handler(httpd_req_t *r)
 static void retry_connect(void)
 {
     if(wifi_retry_take(&retry,(uint64_t)esp_timer_get_time())){
+        event_log_emit("wifi.connect-attempt",0,0);
         if(esp_wifi_connect()!=ESP_OK){
             wifi_retry_disconnected(&retry);
             ESP_LOGW(TAG,"Wi-Fi connection request failed; retry later");
@@ -303,17 +351,21 @@ static void wifi_event(void *arg,esp_event_base_t base,int32_t id,void *data)
         retry_connect();
     }else if(base==WIFI_EVENT && id==WIFI_EVENT_STA_DISCONNECTED){
         control_force_disarm();
+        event_log_emit("wifi.disconnected",0,data?((wifi_event_sta_disconnected_t*)data)->reason:0);
         wifi_retry_disconnected(&retry);
     }else if(base==WIFI_EVENT && id==WIFI_EVENT_STA_CONNECTED){
+        event_log_emit("wifi.connected",0,0);
         wifi_retry_connected(&retry);
     }else if(base==WIFI_EVENT && id==WIFI_EVENT_STA_STOP){
         wifi_retry_stop(&retry);
         control_force_disarm();
     }else if(base==IP_EVENT && id==IP_EVENT_STA_GOT_IP){
+        event_log_emit("wifi.got-ip",0,0);
         ip_event_got_ip_t *event=data;
         ESP_LOGI(TAG,"LabKVM station IP: " IPSTR,IP2STR(&event->ip_info.ip));
     }else if(base==IP_EVENT && id==IP_EVENT_STA_LOST_IP){
         control_force_disarm();
+        event_log_emit("wifi.lost-ip",0,0);
         /* DHCP recovery remains with ESP-IDF; no forced disconnect. */
     }
 }
@@ -383,11 +435,12 @@ esp_err_t labkvm_net_start(const char *boot_detail)
     httpd_ssl_config_t ssl=HTTPD_SSL_CONFIG_DEFAULT();
     ssl.servercert=(const uint8_t*)cert;ssl.servercert_len=strlen(cert)+1;
     ssl.prvtkey_pem=(const uint8_t*)key_pem;ssl.prvtkey_len=strlen(key_pem)+1;
-    ssl.httpd.max_uri_handlers=8;
+    ssl.httpd.max_uri_handlers=LABKVM_MAX_URI_HANDLERS;
     ssl.httpd.max_open_sockets=3;ssl.httpd.lru_purge_enable=true;
     ssl.httpd.recv_wait_timeout=3;ssl.httpd.send_wait_timeout=3;
     e=httpd_ssl_start(&server,&ssl);if(e!=ESP_OK){stop_retry();esp_wifi_stop();return e;}
     const httpd_uri_t uris[]={
+        {.uri="/v1/logs",.method=HTTP_GET,.handler=logs_handler},
         {.uri="/v1/status",.method=HTTP_GET,.handler=status_handler},
         {.uri="/v1/arm",.method=HTTP_POST,.handler=arm_handler},
         {.uri="/v1/key",.method=HTTP_POST,.handler=key_handler},
@@ -396,6 +449,8 @@ esp_err_t labkvm_net_start(const char *boot_detail)
         {.uri="/v1/storage/export",.method=HTTP_POST,.handler=export_handler},
         {.uri="/v1/storage/download",.method=HTTP_GET,.handler=download_handler}
     };
+    _Static_assert(sizeof(uris)/sizeof(uris[0]) <= LABKVM_MAX_URI_HANDLERS,
+                   "HTTPS URI table exceeds configured handler capacity");
     for(unsigned i=0;i<sizeof(uris)/sizeof(uris[0]);++i){
         e=httpd_register_uri_handler(server,&uris[i]);
         if(e!=ESP_OK){httpd_ssl_stop(server);server=NULL;stop_retry();esp_wifi_stop();return e;}

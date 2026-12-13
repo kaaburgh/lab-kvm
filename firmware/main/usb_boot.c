@@ -1,4 +1,5 @@
 /* M2A slice 1: enumerate a boot keyboard; never emit nonzero key input. */
+#include "event_log.h"
 #include "usb_boot.h"
 #include "usb_descriptor.h"
 #include "key_engine.h"
@@ -173,13 +174,16 @@ void tud_event_hook_cb(uint8_t rhport,uint32_t eventid,bool in_isr)
     }
 }
 
-void tud_mount_cb(void) { atomic_store(&protocol_changed, true); }
-void tud_umount_cb(void) { atomic_store(&protocol_changed, true); msc_media_disconnect(); }
+void tud_mount_cb(void) { event_log_emit("usb.configured",0,0); atomic_store(&protocol_changed, true); }
+void tud_umount_cb(void) { event_log_emit("usb.disconnected",0,0); atomic_store(&protocol_changed, true); msc_media_disconnect(); }
 void tud_suspend_cb(bool remote_wakeup_en)
 {
     (void)remote_wakeup_en;
+    event_log_emit("usb.suspend",0,0);
     atomic_store(&protocol_changed, true);
 }
+
+void tud_resume_cb(void) { event_log_emit("usb.resume",0,0); }
 
 void labkvm_usb_boot_poll(void)
 {

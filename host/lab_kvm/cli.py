@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import sys
 
-from . import capture, image, control, provision, storage, session, backup
+from . import capture, image, control, provision, storage, session, backup, diagnostics
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -48,6 +48,8 @@ def main(argv: list[str] | None = None) -> int:
     ctl.add_argument("--timeout", type=float, default=5)
     ops = ctl.add_subparsers(dest="op", required=True)
     ops.add_parser("status")
+    logs=ops.add_parser("logs",help="Read retained events without changing controller state")
+    logs.add_argument("--boot-id",required=True)
     arm = ops.add_parser("arm")
     arm.add_argument("--serial", required=True)
     arm.add_argument("--boot-id", required=True)
@@ -146,7 +148,9 @@ def main(argv: list[str] | None = None) -> int:
             elif a.op == "key":
                 body = {"boot_id":a.boot_id, "lease_id":a.lease_id, "seq":a.seq,
                         "usage":a.usage, "modifier":a.modifier, "hold_ms":a.hold_ms}
-            if a.op=="storage-upload":
+            if a.op=="logs":
+                result=diagnostics.snapshot(a.url,a.ca,a.token_file,a.boot_id,a.timeout)
+            elif a.op=="storage-upload":
                 result=storage.upload(a.url,a.ca,a.token_file,a.boot_id,a.generation,a.image,a.transfer_timeout)
             elif a.op=="storage-download":
                 result=storage.download(a.url,a.ca,a.token_file,a.boot_id,a.generation,a.output,a.transfer_timeout,

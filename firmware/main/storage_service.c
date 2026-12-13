@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#include "event_log.h"
 #include "storage_service.h"
 #include "msc_media.h"
 #include "control.h"
@@ -20,6 +21,7 @@ static void acquire(void){xSemaphoreTake(lock,portMAX_DELAY);}
 static void release(void){xSemaphoreGive(lock);}
 static void phase(storage_phase p)
 {
+    if(status.phase!=p) event_log_emit(storage_phase_name(p),status.generation,0);
     status.phase=p;
     atomic_store(&block_hid,p==STORAGE_UPLOADING||p==STORAGE_EXPORT_PENDING||p==STORAGE_EXPORTED||p==STORAGE_DOWNLOADING||p==STORAGE_QUARANTINED);
 }

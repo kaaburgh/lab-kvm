@@ -101,3 +101,4 @@ jobs:
             /tmp/lk-endurance/results/long20/emu.log
             /tmp/lk-endurance/results/long20/qemu.log
             /tmp/lk-endurance/results/long20/session/artifacts-*/RESULT.TXT
+            /tmp/lk-endurance/results/long20/session/*-events.jsonl

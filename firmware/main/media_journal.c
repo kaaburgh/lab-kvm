@@ -1,3 +1,4 @@
+#include "event_log.h"
 #include "media_journal.h"
 #include "nvs_flash.h"
 
@@ -38,12 +39,14 @@ bool media_journal_store(void *ctx,uint64_t generation,bool dirty)
     if(nvs_set_u64(j->handle,KEY,record)!=ESP_OK ||
        nvs_commit(j->handle)!=ESP_OK){
         // Commit outcome may be ambiguous. No further use in this boot.
+        event_log_emit("journal.commit-failed",generation,dirty);
         j->healthy=false;
         return false;
     }
     j->generation=generation;
     j->dirty=dirty;
     j->active_dirty=dirty;
+    event_log_emit(dirty?"journal.dirty":"journal.clean",generation,0);
     return true;
 }
 

@@ -16,7 +16,7 @@ import secrets
 import stat
 import tempfile
 import time
-from . import control, image, storage
+from . import control, image, storage, diagnostics
 
 
 class SessionError(RuntimeError):
@@ -153,7 +153,11 @@ def initialize(path: Path,url,ca,token_file,serial,count,timeout=5,*,approved=Fa
            "count":count,"next_step":1,"next_generation":g,"phase":"ready",
            "baseline_storage":s["storage_generation"],"baseline_media":s["media_generation"],
            "receipts":[]}
-    with _locked(path):_save(path,state)
+    if s.get("event_log_version")==1:state["event_log_version"]=1
+    with _locked(path):
+        _save(path,state)
+        if state.get("event_log_version")==1:
+            diagnostics.capture(path,url,ca,token_file,state["boot_id"],timeout)
     fd=os.open(path.parent,os.O_RDONLY|os.O_DIRECTORY)
     try:os.fsync(fd)
     finally:os.close(fd)
@@ -168,6 +172,27 @@ def show(path: Path):
 def _timeouts(timeout,transfer_timeout,wait):
     if not all(isinstance(x,(int,float)) and math.isfinite(x) for x in (timeout,transfer_timeout,wait)) or not 0<timeout<=30 or not 0<transfer_timeout<=300 or not 0<=wait<=900:
         raise SessionError("Invalid timeout")
+
+
+def _observe(path, operation, fn, *args, **kwargs):
+    start=time.monotonic()
+    try:
+        result=fn(*args,**kwargs)
+    except Exception as exc:
+        diagnostics.trace(path,operation,start,error=exc)
+        raise
+    diagnostics.trace(path,operation,start,result=result)
+    return result
+
+
+def _observed_session(path,url,ca,token_file,timeout,operation,fn,*args,**kwargs):
+    state=_load(path)
+    _bound(state,url,ca)
+    try:
+        return _observe(path,operation,fn,path,url,ca,token_file,*args,timeout=timeout,**kwargs)
+    finally:
+        if state.get("event_log_version")==1:
+            diagnostics.capture(path,url,ca,token_file,state["boot_id"],timeout)
 
 
 def _submit(path,url,ca,token_file,efi,eject_efi,runner_efi,*,size_mib,timeout,transfer_timeout,names):
@@ -208,13 +233,13 @@ def _submit(path,url,ca,token_file,efi,eject_efi,runner_efi,*,size_mib,timeout,t
     _bound(state,url,ca)
     s=_status(url,ca,token_file,timeout,serial,boot)
     _idle(s,state)
-    uploaded=storage.upload(url,ca,token_file,boot,g,source,transfer_timeout)
+    uploaded=_observe(path,"upload",storage.upload,url,ca,token_file,boot,g,source,transfer_timeout)
     if (uploaded.get("generation"),uploaded.get("bytes"),uploaded.get("sha256"),uploaded.get("storage"))!=(g,size,created["sha256"],"staged"):
         raise SessionError("Upload proof mismatch; stop")
     s=_status(url,ca,token_file,timeout,serial,boot)
     if (s.get("storage"),s["storage_generation"],s["storage_bytes"],s.get("armed"))!=("staged",g,size,False) or s["media_generation"]!=state["baseline_media"]:
         raise SessionError("Expected staged generation; stop")
-    reply=control.request(url,ca,token_file,"/v1/storage/export",{"boot_id":boot,"generation":g},timeout)
+    reply=_observe(path,"export",control.request,url,ca,token_file,"/v1/storage/export",{"boot_id":boot,"generation":g},timeout)
     if reply!={"storage":"export-pending"}:
         raise SessionError("Unexpected export reply; stop")
     state["phase"]="submitted"
@@ -253,7 +278,7 @@ def _collect(path,url,ca,token_file,*,timeout,transfer_timeout,wait,notify=None)
         time.sleep(min(0.5,max(0,deadline-time.monotonic())))
     state["phase"]="collecting"
     _save(path,state)
-    received=storage.download(url,ca,token_file,boot,g,result,transfer_timeout,expected_bytes=size)
+    received=_observe(path,"download",storage.download,url,ca,token_file,boot,g,result,transfer_timeout,expected_bytes=size)
     digest=received.get("sha256")
     if ((received.get("generation"),received.get("bytes"))!=(g,size) or
             not isinstance(digest,str) or len(digest)!=64 or
@@ -286,16 +311,16 @@ def submit(path,url,ca,token_file,efi,eject_efi,runner_efi=None,*,size_mib=4,tim
     _timeouts(timeout,transfer_timeout,0)
     names=image.validate_artifact_names(artifact_names)
     with _locked(path):
-        return _submit(path,url,ca,token_file,efi,eject_efi,runner_efi,size_mib=size_mib,
-                       timeout=timeout,transfer_timeout=transfer_timeout,names=names)
+        return _observed_session(path,url,ca,token_file,timeout,"submit",_submit,efi,eject_efi,runner_efi,
+                                 size_mib=size_mib,transfer_timeout=transfer_timeout,names=names)
 
 
 def collect(path,url,ca,token_file,*,timeout=5,transfer_timeout=300,wait=0,notify=None):
     path=Path(path)
     _timeouts(timeout,transfer_timeout,wait)
     with _locked(path):
-        return _collect(path,url,ca,token_file,timeout=timeout,transfer_timeout=transfer_timeout,
-                        wait=wait,notify=notify)
+        return _observed_session(path,url,ca,token_file,timeout,"collect",_collect,
+                                 transfer_timeout=transfer_timeout,wait=wait,notify=notify)
 
 
 def step(path,url,ca,token_file,efi,eject_efi,runner_efi=None,*,size_mib=4,timeout=5,
@@ -304,7 +329,7 @@ def step(path,url,ca,token_file,efi,eject_efi,runner_efi=None,*,size_mib=4,timeo
     _timeouts(timeout,transfer_timeout,return_timeout)
     names=image.validate_artifact_names(artifact_names)
     with _locked(path):
-        _submit(path,url,ca,token_file,efi,eject_efi,runner_efi,size_mib=size_mib,
-                timeout=timeout,transfer_timeout=transfer_timeout,names=names)
-        return _collect(path,url,ca,token_file,timeout=timeout,transfer_timeout=transfer_timeout,
-                        wait=return_timeout,notify=notify)
+        _observed_session(path,url,ca,token_file,timeout,"submit",_submit,efi,eject_efi,runner_efi,
+                          size_mib=size_mib,transfer_timeout=transfer_timeout,names=names)
+        return _observed_session(path,url,ca,token_file,timeout,"collect",_collect,
+                                 transfer_timeout=transfer_timeout,wait=return_timeout,notify=notify)

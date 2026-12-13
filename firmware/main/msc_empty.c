@@ -1,4 +1,5 @@
 /* Removable file-backed LUN. Owner task only; RW requires durable journal. */
+#include "event_log.h"
 #include "tusb.h"
 #include "msc_media.h"
 #include <stdatomic.h>
@@ -22,6 +23,7 @@ static void absent(uint8_t lun)
 
 static void abort_eject(void)
 {
+    if(eject_pending)event_log_emit("msc.eject-aborted",medium.state.generation,0);
     if (eject_pending && medium.state.phase == MEDIA_QUIESCING)
         media_file_disconnect(&medium);
     eject_pending=false;
@@ -35,6 +37,7 @@ void msc_media_note_bus_reset(void)
 void msc_media_service(void)
 {
     if (!atomic_exchange(&reset_pending,false)) return;
+    event_log_emit("usb.reset-or-unplug",medium.state.generation,0);
     if (medium.state.phase == MEDIA_RW || medium.state.phase == MEDIA_QUIESCING)
         media_file_disconnect(&medium);
     abort_eject();
@@ -173,10 +176,12 @@ bool tud_msc_start_stop_cb(uint8_t lun, uint8_t power, bool start, bool load_eje
         return false;
     }
     if (!present()) { absent(lun); return false; }
+    event_log_emit("msc.eject-request",medium.state.generation,0);
     bool ok=medium.state.phase==MEDIA_RW
         ? media_file_prepare_detach_rw(&medium,medium.state.generation,MEDIA_SCSI_EJECT)
         : media_file_detach(&medium,medium.state.generation);
-    if (!ok) { absent(lun); return false; }
+    if (!ok) { event_log_emit("msc.eject-failed",medium.state.generation,0); absent(lun); return false; }
+    event_log_emit("msc.stream-closed",medium.state.generation,0);
     eject_pending = true; changed = false;
     msc_media_service();
     return eject_pending;
@@ -190,6 +195,7 @@ void tud_msc_scsi_complete_cb(uint8_t lun, uint8_t const cmd[16])
      * successful CSW. The explicit eject and already closed stream are the
      * write barrier. Unexpected commands/resets keep the dirty marker. */
     if (lun || cmd[0]!=0x1b || (cmd[4]&0xf3)!=2) { abort_eject(); return; }
+    event_log_emit("msc.eject-complete-cb",medium.state.generation,0);
     if (medium.state.phase==MEDIA_QUIESCING)
         (void)media_file_finish_detach_rw(&medium,medium.state.generation);
     eject_pending=false;
