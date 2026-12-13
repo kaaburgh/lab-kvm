@@ -26,7 +26,11 @@ It does not publish binaries, access hardware or execute EFI. CI uses this comma
 Native Makefile targets and `build_native.py` require LLD with `/Brepro`:
 the PE COFF timestamp is derived from the executable hash rather than wall
 time. The Makefile tracks the native linker flags so existing objects are
-relinked when the recipe changes. The regression builds five native binaries
+relinked when the recipe changes. A separate native compile stamp tracks the
+compiler command, shared flags, additional preprocessor flags and per-variant
+flags; all five Makefile objects are rebuilt when those inputs change. The
+regression also exercises incremental rebuilds, including unchanged and
+restored compile inputs. The regression builds five native binaries
 (release eject and probe, three simulator-only variants) in separate clean
 directories, waits at least two seconds between build starts, validates each
 PE image and compares the complete bytes:

@@ -13,8 +13,36 @@ import time
 
 MAKE_TARGETS = ("eject", "build/eject-sim.efi", "build/eject-return-sim.efi",
                 "build/probe-native-sim.efi")
+OBJECTS = ("eject.obj", "eject-sim.obj", "eject-return-sim.obj",
+           "payload-native-sim.obj", "probe-native-sim.obj")
 OUTPUTS = ("eject.efi", "eject-sim.efi", "eject-return-sim.efi",
            "probe-native-sim.efi", "probe-native.efi")
+
+
+def verify_compile_stamp(uefi, clang, lld):
+    """Reuse a build directory; only changed compiler inputs invalidate objects."""
+    build = uefi / "build"
+    def mtimes():
+        return {name: (build / name).stat().st_mtime_ns for name in OBJECTS + OUTPUTS[:-1]}
+    def run(extra=""):
+        subprocess.run(["make", "-C", str(uefi), *MAKE_TARGETS,
+                        f"CLANG={clang}", f"LLD_LINK={lld}",
+                        f"NATIVE_CPPFLAGS={extra}"], check=True, timeout=120)
+    original = mtimes()
+    run()
+    assert mtimes() == original, "unchanged compile inputs rebuilt native outputs"
+    time.sleep(1.1)
+    run("-DLABKVM_REPRO_STAMP_TEST=1")
+    changed = mtimes()
+    assert all(changed[name] > original[name] for name in original), "stale native compile outputs"
+    run("-DLABKVM_REPRO_STAMP_TEST=1")
+    assert mtimes() == changed, "unchanged modified flags rebuilt native outputs"
+    time.sleep(1.1)
+    run()
+    restored = mtimes()
+    assert all(restored[name] > changed[name] for name in changed), "restoring flags reused stale outputs"
+    return {"unchanged_no_rebuild": True, "changed_recompiled_objects": len(OBJECTS),
+            "restored_recompiled_objects": len(OBJECTS), "relinked_outputs": len(OUTPUTS)-1}
 
 
 def main():
@@ -68,7 +96,9 @@ def main():
             results[name] = {"sha256": hashlib.sha256(data).hexdigest(),
                              "bytes": len(data),
                              "coff_timestamp": struct.unpack_from("<I", data, offset+8)[0]}
+        stamp = verify_compile_stamp(builds[0].parent, clang, lld)
         print(json.dumps({"pass": True, "scope": "same-toolchain BUILD, not execution",
+                          "incremental_compile_stamp": stamp,
                           "versions": versions, "build_start_ns": starts,
                           "outputs": results}, indent=2), flush=True)
 
